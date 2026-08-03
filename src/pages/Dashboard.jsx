@@ -1,9 +1,13 @@
-import { useState } from "react";
+import {
+  useMemo,
+  useState,
+} from "react";
 
 function Dashboard() {
   const readArray = (key) => {
     try {
-      const savedData = localStorage.getItem(key);
+      const savedData =
+        localStorage.getItem(key);
 
       return savedData
         ? JSON.parse(savedData)
@@ -12,15 +16,6 @@ function Dashboard() {
       return [];
     }
   };
-
-  const towers = readArray("towers");
-  const incomes = readArray("incomes");
-  const expenses = readArray("expenses");
-  const partners = readArray("partners");
-
-  const fundTransactions = readArray(
-    "fundTransactions"
-  );
 
   const getToday = () => {
     const today = new Date();
@@ -50,13 +45,9 @@ function Dashboard() {
     return `${year}-${month}`;
   };
 
-  const [selectedMonth, setSelectedMonth] =
-    useState(getCurrentMonth());
-
-  const [selectedTowerId, setSelectedTowerId] =
-    useState("all");
-
-  const formatMonthName = (monthValue) => {
+  const formatMonthName = (
+    monthValue
+  ) => {
     if (!monthValue) return "";
 
     const [year, month] = monthValue
@@ -74,14 +65,114 @@ function Dashboard() {
     );
   };
 
-  const changeMonth = (monthDifference) => {
-    const [year, month] = selectedMonth
-      .split("-")
-      .map(Number);
+  const formatDisplayDate = (
+    dateValue
+  ) => {
+    if (!dateValue) return "غير محدد";
+
+    try {
+      return new Date(
+        `${dateValue}T00:00:00`
+      ).toLocaleDateString("ar-SY");
+    } catch {
+      return dateValue;
+    }
+  };
+
+  const formatNumber = (
+    value,
+    digits = 2
+  ) => {
+    return Number(
+      value || 0
+    ).toLocaleString(undefined, {
+      maximumFractionDigits: digits,
+    });
+  };
+
+  const towers = readArray("towers");
+  const incomes = readArray("incomes");
+  const expenses = readArray("expenses");
+  const partners = readArray("partners");
+
+  const fundTransactions = readArray(
+    "fundTransactions"
+  );
+
+  /*
+    توحيد أسماء الشركاء:
+    محمد حسن، محمد   حسن، مُحمد حسن...
+    يُحسبون كشخص واحد إذا كان الاسم نفسه.
+  */
+  const normalizePartnerName = (
+    partnerName
+  ) => {
+    return String(partnerName || "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .replace(/[أإآ]/g, "ا")
+      .replace(/ى/g, "ي")
+      .replace(/ة/g, "ه")
+      .replace(/[ًٌٍَُِّْـ]/g, "");
+  };
+
+  const uniquePartnersCount =
+    useMemo(() => {
+      const uniqueNames = new Set(
+        partners
+          .map((partner) =>
+            normalizePartnerName(
+              partner.name
+            )
+          )
+          .filter(Boolean)
+      );
+
+      return uniqueNames.size;
+    }, [partners]);
+
+  const [selectedMonth, setSelectedMonth] =
+    useState(getCurrentMonth());
+
+  const [
+    selectedTowerId,
+    setSelectedTowerId,
+  ] = useState("all");
+
+  const selectedTowerName =
+    selectedTowerId === "all"
+      ? "جميع الأبراج"
+      : towers.find(
+          (tower) =>
+            String(tower.id) ===
+            String(selectedTowerId)
+        )?.name || "برج غير معروف";
+
+  const isCurrentMonth =
+    selectedMonth === getCurrentMonth();
+
+  const matchesSelectedTower = (
+    item
+  ) => {
+    return (
+      selectedTowerId === "all" ||
+      String(item.towerId) ===
+        String(selectedTowerId)
+    );
+  };
+
+  const changeMonth = (
+    difference
+  ) => {
+    const [year, month] =
+      selectedMonth
+        .split("-")
+        .map(Number);
 
     const changedDate = new Date(
       year,
-      month - 1 + monthDifference,
+      month - 1 + difference,
       1
     );
 
@@ -97,46 +188,14 @@ function Dashboard() {
     );
   };
 
-  const isCurrentMonth =
-    selectedMonth === getCurrentMonth();
-
-  const selectedTowerName =
-    selectedTowerId === "all"
-      ? "جميع الأبراج"
-      : towers.find(
-          (tower) =>
-            String(tower.id) ===
-            String(selectedTowerId)
-        )?.name || "برج غير معروف";
-
-  const matchesSelectedTower = (item) => {
-    return (
-      selectedTowerId === "all" ||
-      String(item.towerId) ===
-        String(selectedTowerId)
-    );
-  };
-
-  const formatNumber = (
-    value,
-    digits = 2
-  ) => {
-    return Number(
-      value || 0
-    ).toLocaleString(undefined, {
-      maximumFractionDigits: digits,
-    });
-  };
-
   const sumItems = (
     items,
-    selectedCurrency
+    currency
   ) => {
     return items
       .filter(
         (item) =>
-          item.currency ===
-          selectedCurrency
+          item.currency === currency
       )
       .reduce(
         (total, item) =>
@@ -146,76 +205,104 @@ function Dashboard() {
       );
   };
 
-  const isWorking = (tower) => {
-    const status = String(
+  const getTowerStatus = (tower) => {
+    return String(
       tower.status || ""
-    ).toLowerCase();
-
-    return [
-      "working",
-      "يعمل",
-      "شغال",
-    ].includes(status);
-  };
-
-  const isStopped = (tower) => {
-    const status = String(
-      tower.status || ""
-    ).toLowerCase();
-
-    return [
-      "stopped",
-      "متوقف",
-    ].includes(status);
-  };
-
-  const isMaintenance = (tower) => {
-    const status = String(
-      tower.status || ""
-    ).toLowerCase();
-
-    return [
-      "maintenance",
-      "صيانة",
-      "قيد الصيانة",
-    ].includes(status);
+    )
+      .trim()
+      .toLowerCase();
   };
 
   const workingTowers =
-    towers.filter(isWorking).length;
-
-  const stoppedTowers =
-    towers.filter(isStopped).length;
+    towers.filter((tower) =>
+      [
+        "working",
+        "يعمل",
+        "شغال",
+        "عامل",
+      ].includes(
+        getTowerStatus(tower)
+      )
+    ).length;
 
   const maintenanceTowers =
-    towers.filter(isMaintenance).length;
+    towers.filter((tower) =>
+      [
+        "maintenance",
+        "صيانة",
+        "قيد الصيانة",
+      ].includes(
+        getTowerStatus(tower)
+      )
+    ).length;
+
+  const stoppedTowers =
+    towers.filter((tower) =>
+      [
+        "stopped",
+        "متوقف",
+        "لا يعمل",
+      ].includes(
+        getTowerStatus(tower)
+      )
+    ).length;
 
   const selectedMonthIncomes =
-    incomes.filter(
-      (income) =>
-        String(
-          income.date || ""
-        ).startsWith(selectedMonth) &&
-        matchesSelectedTower(income)
-    );
+    useMemo(() => {
+      return incomes.filter(
+        (income) =>
+          String(
+            income.date || ""
+          ).startsWith(
+            selectedMonth
+          ) &&
+          matchesSelectedTower(
+            income
+          )
+      );
+    }, [
+      incomes,
+      selectedMonth,
+      selectedTowerId,
+    ]);
 
   const selectedMonthExpenses =
-    expenses.filter(
-      (expense) =>
-        String(
-          expense.date || ""
-        ).startsWith(selectedMonth) &&
-        matchesSelectedTower(expense)
-    );
+    useMemo(() => {
+      return expenses.filter(
+        (expense) =>
+          String(
+            expense.date || ""
+          ).startsWith(
+            selectedMonth
+          ) &&
+          matchesSelectedTower(
+            expense
+          )
+      );
+    }, [
+      expenses,
+      selectedMonth,
+      selectedTowerId,
+    ]);
 
   const selectedMonthTransactions =
-    fundTransactions.filter(
-      (transaction) =>
-        String(
-          transaction.date || ""
-        ).startsWith(selectedMonth) &&
-        matchesSelectedTower(transaction)
-    );
+    useMemo(() => {
+      return fundTransactions.filter(
+        (transaction) =>
+          String(
+            transaction.date || ""
+          ).startsWith(
+            selectedMonth
+          ) &&
+          matchesSelectedTower(
+            transaction
+          )
+      );
+    }, [
+      fundTransactions,
+      selectedMonth,
+      selectedTowerId,
+    ]);
 
   const incomeUSD = sumItems(
     selectedMonthIncomes,
@@ -243,157 +330,141 @@ function Dashboard() {
   const netSYP =
     incomeSYP - expenseSYP;
 
-  const selectedMonthFundIncomeUSD =
+  const directFundIncomes =
+    selectedMonthIncomes.filter(
+      (income) =>
+        income.receiverType ===
+        "towerFund"
+    );
+
+  const partnerReceivedIncomes =
+    selectedMonthIncomes.filter(
+      (income) =>
+        income.receiverType ===
+        "partner"
+    );
+
+  const otherReceivedIncomes =
+    selectedMonthIncomes.filter(
+      (income) =>
+        income.receiverType ===
+        "other"
+    );
+
+  const unassignedIncomes =
+    selectedMonthIncomes.filter(
+      (income) =>
+        !income.receiverType ||
+        income.receiverType ===
+          "unassigned"
+    );
+
+  const directFundIncomeUSD =
     sumItems(
-      selectedMonthIncomes.filter(
-        (income) =>
-          income.receiverType ===
-          "towerFund"
-      ),
+      directFundIncomes,
       "USD"
     );
 
-  const selectedMonthFundIncomeSYP =
+  const directFundIncomeSYP =
     sumItems(
-      selectedMonthIncomes.filter(
-        (income) =>
-          income.receiverType ===
-          "towerFund"
-      ),
+      directFundIncomes,
       "SYP"
     );
 
-  const selectedMonthPartnerIncomeUSD =
+  const partnerIncomeUSD =
     sumItems(
-      selectedMonthIncomes.filter(
-        (income) =>
-          income.receiverType ===
-          "partner"
-      ),
+      partnerReceivedIncomes,
       "USD"
     );
 
-  const selectedMonthPartnerIncomeSYP =
+  const partnerIncomeSYP =
     sumItems(
-      selectedMonthIncomes.filter(
-        (income) =>
-          income.receiverType ===
-          "partner"
-      ),
+      partnerReceivedIncomes,
       "SYP"
     );
 
-  const selectedMonthOtherIncomeUSD =
+  const otherIncomeUSD =
     sumItems(
-      selectedMonthIncomes.filter(
-        (income) =>
-          income.receiverType ===
-          "other"
-      ),
+      otherReceivedIncomes,
       "USD"
     );
 
-  const selectedMonthOtherIncomeSYP =
+  const otherIncomeSYP =
     sumItems(
-      selectedMonthIncomes.filter(
-        (income) =>
-          income.receiverType ===
-          "other"
-      ),
+      otherReceivedIncomes,
       "SYP"
     );
 
-  const selectedMonthUnassignedUSD =
+  const unassignedIncomeUSD =
     sumItems(
-      selectedMonthIncomes.filter(
-        (income) =>
-          !income.receiverType ||
-          income.receiverType ===
-            "unassigned"
-      ),
+      unassignedIncomes,
       "USD"
     );
 
-  const selectedMonthUnassignedSYP =
+  const unassignedIncomeSYP =
     sumItems(
-      selectedMonthIncomes.filter(
-        (income) =>
-          !income.receiverType ||
-          income.receiverType ===
-            "unassigned"
-      ),
+      unassignedIncomes,
       "SYP"
     );
 
-  const selectedMonthFundInUSD =
+  const monthFundIn =
+    selectedMonthTransactions.filter(
+      (transaction) =>
+        transaction.direction ===
+        "in"
+    );
+
+  const monthFundOut =
+    selectedMonthTransactions.filter(
+      (transaction) =>
+        transaction.direction ===
+        "out"
+    );
+
+  const monthFundInUSD =
+    sumItems(monthFundIn, "USD");
+
+  const monthFundInSYP =
+    sumItems(monthFundIn, "SYP");
+
+  const monthFundOutUSD =
+    sumItems(monthFundOut, "USD");
+
+  const monthFundOutSYP =
+    sumItems(monthFundOut, "SYP");
+
+  const fundPaidExpenses =
+    selectedMonthExpenses.filter(
+      (expense) =>
+        expense.payerType ===
+        "towerFund"
+    );
+
+  const fundExpenseUSD =
     sumItems(
-      selectedMonthTransactions.filter(
-        (transaction) =>
-          transaction.direction === "in"
-      ),
+      fundPaidExpenses,
       "USD"
     );
 
-  const selectedMonthFundInSYP =
+  const fundExpenseSYP =
     sumItems(
-      selectedMonthTransactions.filter(
-        (transaction) =>
-          transaction.direction === "in"
-      ),
+      fundPaidExpenses,
       "SYP"
     );
 
-  const selectedMonthFundOutUSD =
-    sumItems(
-      selectedMonthTransactions.filter(
-        (transaction) =>
-          transaction.direction === "out"
-      ),
-      "USD"
-    );
+  const fundMovementUSD =
+    directFundIncomeUSD +
+    monthFundInUSD -
+    monthFundOutUSD -
+    fundExpenseUSD;
 
-  const selectedMonthFundOutSYP =
-    sumItems(
-      selectedMonthTransactions.filter(
-        (transaction) =>
-          transaction.direction === "out"
-      ),
-      "SYP"
-    );
+  const fundMovementSYP =
+    directFundIncomeSYP +
+    monthFundInSYP -
+    monthFundOutSYP -
+    fundExpenseSYP;
 
-  const selectedMonthFundExpensesUSD =
-    sumItems(
-      selectedMonthExpenses.filter(
-        (expense) =>
-          expense.payerType ===
-          "towerFund"
-      ),
-      "USD"
-    );
-
-  const selectedMonthFundExpensesSYP =
-    sumItems(
-      selectedMonthExpenses.filter(
-        (expense) =>
-          expense.payerType ===
-          "towerFund"
-      ),
-      "SYP"
-    );
-
-  const selectedMonthFundMovementUSD =
-    selectedMonthFundIncomeUSD +
-    selectedMonthFundInUSD -
-    selectedMonthFundOutUSD -
-    selectedMonthFundExpensesUSD;
-
-  const selectedMonthFundMovementSYP =
-    selectedMonthFundIncomeSYP +
-    selectedMonthFundInSYP -
-    selectedMonthFundOutSYP -
-    selectedMonthFundExpensesSYP;
-
-  const oldUnassignedIncomes =
+  const allOldUnassignedIncomes =
     incomes.filter(
       (income) =>
         !income.receiverType ||
@@ -401,39 +472,48 @@ function Dashboard() {
           "unassigned"
     );
 
-  const getTowerFundBalance = (
+  const calculateTowerFundBalance = (
     towerId,
-    selectedCurrency
+    currency
   ) => {
-    const directFundIncome = incomes
-      .filter(
-        (income) =>
-          String(income.towerId) ===
-            String(towerId) &&
-          income.receiverType ===
-            "towerFund" &&
-          income.currency ===
-            selectedCurrency
-      )
-      .reduce(
-        (total, income) =>
-          total +
-          Number(income.amount || 0),
-        0
-      );
+    const towerDirectIncome =
+      incomes
+        .filter(
+          (income) =>
+            String(
+              income.towerId
+            ) ===
+              String(towerId) &&
+            income.receiverType ===
+              "towerFund" &&
+            income.currency ===
+              currency
+        )
+        .reduce(
+          (total, income) =>
+            total +
+            Number(
+              income.amount || 0
+            ),
+          0
+        );
 
-    const transactionsBalance =
+    const towerTransactions =
       fundTransactions
         .filter(
           (transaction) =>
             String(
               transaction.towerId
-            ) === String(towerId) &&
+            ) ===
+              String(towerId) &&
             transaction.currency ===
-              selectedCurrency
+              currency
         )
         .reduce(
-          (total, transaction) => {
+          (
+            total,
+            transaction
+          ) => {
             const transactionAmount =
               Number(
                 transaction.amount || 0
@@ -449,17 +529,18 @@ function Dashboard() {
           0
         );
 
-    const expensesPaidFromFund =
+    const towerFundExpenses =
       expenses
         .filter(
           (expense) =>
             String(
               expense.towerId
-            ) === String(towerId) &&
-            expense.currency ===
-              selectedCurrency &&
+            ) ===
+              String(towerId) &&
             expense.payerType ===
-              "towerFund"
+              "towerFund" &&
+            expense.currency ===
+              currency
         )
         .reduce(
           (total, expense) =>
@@ -471,29 +552,28 @@ function Dashboard() {
         );
 
     return (
-      directFundIncome +
-      transactionsBalance -
-      expensesPaidFromFund
+      towerDirectIncome +
+      towerTransactions -
+      towerFundExpenses
     );
   };
 
-  const towerBalances = towers.map(
-    (tower) => ({
+  const towerBalances =
+    towers.map((tower) => ({
       ...tower,
 
       balanceUSD:
-        getTowerFundBalance(
+        calculateTowerFundBalance(
           tower.id,
           "USD"
         ),
 
       balanceSYP:
-        getTowerFundBalance(
+        calculateTowerFundBalance(
           tower.id,
           "SYP"
         ),
-    })
-  );
+    }));
 
   const visibleTowerBalances =
     selectedTowerId === "all"
@@ -513,181 +593,134 @@ function Dashboard() {
 
   const getPartnerAccount = (
     partner,
-    selectedCurrency
+    currency
   ) => {
-    const paidExpenses = expenses
-      .filter(
-        (expense) =>
-          expense.payerType ===
-            "partner" &&
+    const partnerTowerId =
+      String(partner.towerId);
+
+    const reimbursableExpenses =
+      expenses
+        .filter(
+          (expense) =>
+            String(
+              expense.towerId
+            ) ===
+              partnerTowerId &&
+            expense.payerType ===
+              "partner" &&
+            String(
+              expense.payerPartnerId
+            ) ===
+              String(partner.id) &&
+            expense.paymentTreatment ===
+              "reimbursable" &&
+            expense.currency ===
+              currency
+        )
+        .reduce(
+          (total, expense) =>
+            total +
+            Number(
+              expense.amount || 0
+            ),
+          0
+        );
+
+    const partnerTransactions =
+      fundTransactions.filter(
+        (transaction) =>
           String(
-            expense.payerPartnerId
-          ) === String(partner.id) &&
-          expense.paymentTreatment ===
-            "reimbursable" &&
-          expense.currency ===
-            selectedCurrency
-      )
-      .reduce(
-        (total, expense) =>
-          total +
-          Number(expense.amount || 0),
-        0
+            transaction.towerId
+          ) ===
+            partnerTowerId &&
+          String(
+            transaction.partnerId
+          ) ===
+            String(partner.id) &&
+          transaction.currency ===
+            currency
       );
 
-    const partnerDeposits =
-      fundTransactions
+    const sumTransactionType = (
+      type
+    ) => {
+      return partnerTransactions
         .filter(
           (transaction) =>
-            String(
-              transaction.partnerId
-            ) ===
-              String(partner.id) &&
-            transaction.type ===
-              "partnerDeposit" &&
-            transaction.currency ===
-              selectedCurrency
+            transaction.type === type
         )
         .reduce(
-          (total, transaction) =>
+          (
+            total,
+            transaction
+          ) =>
             total +
             Number(
               transaction.amount || 0
             ),
           0
         );
+    };
+
+    const receivedIncome =
+      incomes
+        .filter(
+          (income) =>
+            String(
+              income.towerId
+            ) ===
+              partnerTowerId &&
+            income.receiverType ===
+              "partner" &&
+            String(
+              income.receiverPartnerId
+            ) ===
+              String(partner.id) &&
+            income.currency ===
+              currency
+        )
+        .reduce(
+          (total, income) =>
+            total +
+            Number(
+              income.amount || 0
+            ),
+          0
+        );
+
+    const partnerDeposits =
+      sumTransactionType(
+        "partnerDeposit"
+      );
 
     const reimbursements =
-      fundTransactions
-        .filter(
-          (transaction) =>
-            String(
-              transaction.partnerId
-            ) ===
-              String(partner.id) &&
-            transaction.type ===
-              "reimbursement" &&
-            transaction.currency ===
-              selectedCurrency
-        )
-        .reduce(
-          (total, transaction) =>
-            total +
-            Number(
-              transaction.amount || 0
-            ),
-          0
-        );
-
-    const receivedIncome = incomes
-      .filter(
-        (income) =>
-          income.receiverType ===
-            "partner" &&
-          String(
-            income.receiverPartnerId
-          ) === String(partner.id) &&
-          income.currency ===
-            selectedCurrency
-      )
-      .reduce(
-        (total, income) =>
-          total +
-          Number(income.amount || 0),
-        0
+      sumTransactionType(
+        "reimbursement"
       );
 
     const remittedIncome =
-      fundTransactions
-        .filter(
-          (transaction) =>
-            String(
-              transaction.partnerId
-            ) ===
-              String(partner.id) &&
-            transaction.type ===
-              "incomeRemittance" &&
-            transaction.currency ===
-              selectedCurrency
-        )
-        .reduce(
-          (total, transaction) =>
-            total +
-            Number(
-              transaction.amount || 0
-            ),
-          0
-        );
+      sumTransactionType(
+        "incomeRemittance"
+      );
 
     const advances =
-      fundTransactions
-        .filter(
-          (transaction) =>
-            String(
-              transaction.partnerId
-            ) ===
-              String(partner.id) &&
-            transaction.type ===
-              "advance" &&
-            transaction.currency ===
-              selectedCurrency
-        )
-        .reduce(
-          (total, transaction) =>
-            total +
-            Number(
-              transaction.amount || 0
-            ),
-          0
-        );
+      sumTransactionType(
+        "advance"
+      );
 
     const repaidAdvances =
-      fundTransactions
-        .filter(
-          (transaction) =>
-            String(
-              transaction.partnerId
-            ) ===
-              String(partner.id) &&
-            transaction.type ===
-              "repayAdvance" &&
-            transaction.currency ===
-              selectedCurrency
-        )
-        .reduce(
-          (total, transaction) =>
-            total +
-            Number(
-              transaction.amount || 0
-            ),
-          0
-        );
+      sumTransactionType(
+        "repayAdvance"
+      );
 
     const profitAdvances =
-      fundTransactions
-        .filter(
-          (transaction) =>
-            String(
-              transaction.partnerId
-            ) ===
-              String(partner.id) &&
-            transaction.type ===
-              "profitAdvance" &&
-            transaction.currency ===
-              selectedCurrency
-        )
-        .reduce(
-          (total, transaction) =>
-            total +
-            Number(
-              transaction.amount || 0
-            ),
-          0
-        );
+      sumTransactionType(
+        "profitAdvance"
+      );
 
     return {
-      dueToPartner:
-        paidExpenses +
+      due:
+        reimbursableExpenses +
         partnerDeposits -
         reimbursements,
 
@@ -695,11 +728,12 @@ function Dashboard() {
         receivedIncome -
         remittedIncome,
 
-      advanceBalance:
+      advance:
         advances -
         repaidAdvances,
 
-      profitAdvances,
+      profitAdvance:
+        profitAdvances,
     };
   };
 
@@ -707,9 +741,14 @@ function Dashboard() {
     partners
       .filter(
         (partner) =>
-          selectedTowerId === "all" ||
-          String(partner.towerId) ===
-            String(selectedTowerId)
+          selectedTowerId ===
+            "all" ||
+          String(
+            partner.towerId
+          ) ===
+            String(
+              selectedTowerId
+            )
       )
       .map((partner) => {
         const usdAccount =
@@ -728,10 +767,10 @@ function Dashboard() {
           ...partner,
 
           dueUSD:
-            usdAccount.dueToPartner,
+            usdAccount.due,
 
           dueSYP:
-            sypAccount.dueToPartner,
+            sypAccount.due,
 
           heldIncomeUSD:
             usdAccount.heldIncome,
@@ -740,358 +779,1152 @@ function Dashboard() {
             sypAccount.heldIncome,
 
           advanceUSD:
-            usdAccount.advanceBalance,
+            usdAccount.advance,
 
           advanceSYP:
-            sypAccount.advanceBalance,
+            sypAccount.advance,
 
           profitAdvanceUSD:
-            usdAccount.profitAdvances,
+            usdAccount.profitAdvance,
 
           profitAdvanceSYP:
-            sypAccount.profitAdvances,
+            sypAccount.profitAdvance,
         };
       })
       .filter(
         (partner) =>
           partner.dueUSD !== 0 ||
           partner.dueSYP !== 0 ||
-          partner.heldIncomeUSD !== 0 ||
-          partner.heldIncomeSYP !== 0 ||
+          partner.heldIncomeUSD !==
+            0 ||
+          partner.heldIncomeSYP !==
+            0 ||
           partner.advanceUSD !== 0 ||
           partner.advanceSYP !== 0 ||
-          partner.profitAdvanceUSD !== 0 ||
-          partner.profitAdvanceSYP !== 0
+          partner.profitAdvanceUSD !==
+            0 ||
+          partner.profitAdvanceSYP !==
+            0
       );
 
-  const latestActivities = [
-    ...incomes.map((income) => ({
-      id: `income-${income.id}`,
+  const latestActivities =
+    useMemo(() => {
+      const incomeActivities =
+        incomes.map((income) => ({
+          id: `income-${income.id}`,
 
-      originalId: income.id,
+          originalId: income.id,
 
-      towerId: income.towerId,
+          towerId:
+            income.towerId,
 
-      type: "income",
+          type: "income",
 
-      title: "إيراد",
+          title: "إيراد",
 
-      towerName:
-        income.towerName ||
-        "برج غير معروف",
+          towerName:
+            income.towerName ||
+            "برج غير معروف",
 
-      amount: income.amount,
+          amount: Number(
+            income.amount || 0
+          ),
 
-      currency: income.currency,
+          currency:
+            income.currency || "USD",
 
-      date: income.date,
+          date: income.date,
 
-      details:
-        income.receiverName
-          ? `استلمه: ${income.receiverName}`
-          : income.notes || "",
-    })),
+          details:
+            income.receiverName
+              ? `استلمه: ${income.receiverName}`
+              : income.notes || "",
+        }));
 
-    ...expenses.map((expense) => ({
-      id: `expense-${expense.id}`,
+      const expenseActivities =
+        expenses.map((expense) => ({
+          id: `expense-${expense.id}`,
 
-      originalId: expense.id,
+          originalId: expense.id,
 
-      towerId: expense.towerId,
+          towerId:
+            expense.towerId,
 
-      type: "expense",
+          type: "expense",
 
-      title:
-        expense.category ||
-        "مصروف",
+          title:
+            expense.category ||
+            "مصروف",
 
-      towerName:
-        expense.towerName ||
-        "برج غير معروف",
+          towerName:
+            expense.towerName ||
+            "برج غير معروف",
 
-      amount: expense.amount,
+          amount: Number(
+            expense.amount || 0
+          ),
 
-      currency: expense.currency,
+          currency:
+            expense.currency ||
+            "USD",
 
-      date: expense.date,
+          date: expense.date,
 
-      details:
-        expense.paidByName
-          ? `دفعه: ${expense.paidByName}`
-          : expense.notes || "",
-    })),
+          details:
+            expense.paidByName
+              ? `دفعه: ${expense.paidByName}`
+              : expense.notes || "",
+        }));
 
-    ...fundTransactions.map(
-      (transaction) => ({
-        id: `fund-${transaction.id}`,
+      const fundActivities =
+        fundTransactions.map(
+          (transaction) => ({
+            id:
+              `fund-${transaction.id}`,
 
-        originalId:
-          transaction.id,
+            originalId:
+              transaction.id,
 
-        towerId:
-          transaction.towerId,
+            towerId:
+              transaction.towerId,
 
-        type:
-          transaction.direction ===
-          "in"
-            ? "fundIn"
-            : "fundOut",
+            type:
+              transaction.direction ===
+              "in"
+                ? "fundIn"
+                : "fundOut",
 
-        title:
-          transaction.typeName ||
-          "حركة صندوق",
+            title:
+              transaction.typeName ||
+              "حركة صندوق",
 
-        towerName:
-          transaction.towerName ||
-          "برج غير معروف",
+            towerName:
+              transaction.towerName ||
+              "برج غير معروف",
 
-        amount:
-          transaction.amount,
+            amount: Number(
+              transaction.amount || 0
+            ),
 
-        currency:
-          transaction.currency,
+            currency:
+              transaction.currency ||
+              "USD",
 
-        date:
-          transaction.date,
+            date:
+              transaction.date,
 
-        details:
-          transaction.partnerName
-            ? `الشريك: ${transaction.partnerName}`
-            : transaction.notes || "",
-      })
-    ),
-  ]
-    .filter(
-      (activity) =>
-        selectedTowerId === "all" ||
-        String(activity.towerId) ===
-          String(selectedTowerId)
-    )
-    .sort((a, b) => {
-      if (a.date === b.date) {
-        return (
-          Number(b.originalId) -
-          Number(a.originalId)
+            details:
+              transaction.partnerName
+                ? `الشريك: ${transaction.partnerName}`
+                : transaction.notes ||
+                  "",
+          })
         );
-      }
 
-      return String(
-        b.date
-      ).localeCompare(
-        String(a.date)
-      );
-    })
-    .slice(0, 10);
+      return [
+        ...incomeActivities,
+        ...expenseActivities,
+        ...fundActivities,
+      ]
+        .filter(
+          (activity) =>
+            selectedTowerId ===
+              "all" ||
+            String(
+              activity.towerId
+            ) ===
+              String(
+                selectedTowerId
+              )
+        )
+        .sort((a, b) => {
+          if (a.date === b.date) {
+            return (
+              Number(
+                b.originalId
+              ) -
+              Number(
+                a.originalId
+              )
+            );
+          }
 
-  const getActivityIcon = (type) => {
+          return String(
+            b.date || ""
+          ).localeCompare(
+            String(a.date || "")
+          );
+        })
+        .slice(0, 8);
+    }, [
+      incomes,
+      expenses,
+      fundTransactions,
+      selectedTowerId,
+    ]);
+
+  const getActivityAppearance = (
+    type
+  ) => {
     if (type === "income") {
-      return "💰";
+      return {
+        icon: "↙",
+        label: "إيراد",
+        className:
+          "activity-success",
+      };
     }
 
     if (type === "expense") {
-      return "💸";
+      return {
+        icon: "↗",
+        label: "مصروف",
+        className:
+          "activity-danger",
+      };
     }
 
     if (type === "fundIn") {
-      return "➕";
+      return {
+        icon: "+",
+        label: "دخول صندوق",
+        className:
+          "activity-info",
+      };
     }
 
-    return "➖";
+    return {
+      icon: "−",
+      label: "خروج صندوق",
+      className:
+        "activity-warning",
+    };
   };
 
-  const getActivityColor = (type) => {
-    if (
-      type === "income" ||
-      type === "fundIn"
-    ) {
-      return "#86efac";
-    }
-
-    return "#fca5a5";
-  };
-
-  const cardStyle = {
-    background: "#1e293b",
-    padding: 20,
-    borderRadius: 10,
-    minWidth: 190,
-    flex: "1 1 190px",
-  };
-
-  const monthCardStyle = {
-    background: "#334155",
-    padding: 18,
-    borderRadius: 9,
-    minWidth: 190,
-    flex: "1 1 190px",
-  };
-
-  const monthButtonStyle = {
-    padding: "10px 15px",
-    cursor: "pointer",
-    background: "#475569",
-    color: "white",
-    border: "none",
-    borderRadius: 7,
-    fontSize: 15,
-  };
-
-  const filterInputStyle = {
-    padding: 10,
-    borderRadius: 7,
-    border: "1px solid #64748b",
-    fontSize: 16,
-    minWidth: 170,
-  };
+  const monthlyOperationCount =
+    selectedMonthIncomes.length +
+    selectedMonthExpenses.length +
+    selectedMonthTransactions.length;
 
   return (
-    <div dir="rtl">
-      <h1>🏠 لوحة التحكم</h1>
+    <div
+      dir="rtl"
+      className="dashboard-page"
+    >
+      <style>
+        {`
+          .dashboard-page {
+            width: 100%;
+            max-width: 1500px;
+            margin: 0 auto;
+          }
 
-      <p style={{ color: "#cbd5e1" }}>
-        تاريخ اليوم: {getToday()}
-      </p>
+          .dashboard-hero {
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 20px;
+            flex-wrap: wrap;
+            padding: 25px;
+            margin-bottom: 20px;
+            border: 1px solid rgba(59, 130, 246, 0.18);
+            border-radius: var(--radius-large);
+            background:
+              linear-gradient(
+                135deg,
+                rgba(22, 45, 76, 0.96),
+                rgba(10, 28, 50, 0.96)
+              );
+            box-shadow: var(--shadow-card);
+          }
 
-      <div
-        style={{
-          display: "flex",
-          gap: 15,
-          flexWrap: "wrap",
-          marginTop: 25,
-        }}
-      >
-        <div style={cardStyle}>
-          <h3>🗼 عدد الأبراج</h3>
+          .dashboard-hero::after {
+            content: "";
+            position: absolute;
+            width: 230px;
+            height: 230px;
+            left: -80px;
+            top: -110px;
+            border-radius: 50%;
+            background: rgba(59, 130, 246, 0.14);
+            filter: blur(8px);
+          }
 
-          <h2>{towers.length}</h2>
-        </div>
+          .dashboard-hero-content {
+            position: relative;
+            z-index: 1;
+          }
 
-        <div style={cardStyle}>
-          <h3>✅ الأبراج العاملة</h3>
+          .dashboard-hero h1 {
+            margin: 0;
+            font-size: 29px;
+          }
 
-          <h2
-            style={{
-              color: "#86efac",
-            }}
-          >
-            {workingTowers}
-          </h2>
-        </div>
+          .dashboard-hero p {
+            margin: 8px 0 0;
+            color: var(--text-secondary);
+          }
 
-        <div style={cardStyle}>
-          <h3>🔧 قيد الصيانة</h3>
+          .dashboard-date-box {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 16px;
+            border: 1px solid var(--border-main);
+            border-radius: 13px;
+            background: rgba(8, 17, 32, 0.45);
+          }
 
-          <h2
-            style={{
-              color: "#fcd34d",
-            }}
-          >
-            {maintenanceTowers}
-          </h2>
-        </div>
+          .dashboard-date-icon {
+            width: 42px;
+            height: 42px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            background: rgba(59, 130, 246, 0.15);
+            font-size: 20px;
+          }
 
-        <div style={cardStyle}>
-          <h3>⛔ الأبراج المتوقفة</h3>
+          .dashboard-date-box small {
+            color: var(--text-muted);
+          }
 
-          <h2
-            style={{
-              color: "#fca5a5",
-            }}
-          >
-            {stoppedTowers}
-          </h2>
-        </div>
+          .dashboard-date-box strong {
+            display: block;
+            margin-top: 3px;
+          }
 
-        <div style={cardStyle}>
-          <h3>👥 عدد الشركاء</h3>
+          .stats-grid {
+            display: grid;
+            grid-template-columns:
+              repeat(
+                5,
+                minmax(150px, 1fr)
+              );
+            gap: 14px;
+          }
 
-          <h2>{partners.length}</h2>
-        </div>
-      </div>
+          .stat-card {
+            position: relative;
+            overflow: hidden;
+            min-height: 135px;
+            padding: 18px;
+            border: 1px solid var(--border-main);
+            border-radius: var(--radius-medium);
+            background: var(--bg-card);
+            box-shadow:
+              0 8px 24px
+              rgba(0, 0, 0, 0.14);
+          }
 
-      {oldUnassignedIncomes.length >
-        0 && (
-        <div
-          style={{
-            background: "#78350f",
-            padding: 18,
-            borderRadius: 10,
-            marginTop: 25,
-          }}
-        >
-          <h2>
-            ⚠️ إيرادات قديمة تحتاج تحديد
-            المستلم
-          </h2>
+          .stat-card::after {
+            content: "";
+            position: absolute;
+            width: 75px;
+            height: 75px;
+            left: -22px;
+            bottom: -30px;
+            border-radius: 50%;
+            background: var(--stat-soft);
+          }
+
+          .stat-card-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+          }
+
+          .stat-icon {
+            width: 43px;
+            height: 43px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            background: var(--stat-soft);
+            color: var(--stat-color);
+            font-size: 20px;
+          }
+
+          .stat-label {
+            color: var(--text-secondary);
+            font-size: 14px;
+          }
+
+          .stat-value {
+            position: relative;
+            z-index: 1;
+            margin: 18px 0 0;
+            color: var(--stat-color);
+            font-size: 28px;
+            font-weight: 800;
+          }
+
+          .stat-blue {
+            --stat-color: #60a5fa;
+            --stat-soft:
+              rgba(59, 130, 246, 0.14);
+          }
+
+          .stat-green {
+            --stat-color: #4ade80;
+            --stat-soft:
+              rgba(34, 197, 94, 0.14);
+          }
+
+          .stat-yellow {
+            --stat-color: #facc15;
+            --stat-soft:
+              rgba(250, 204, 21, 0.14);
+          }
+
+          .stat-red {
+            --stat-color: #f87171;
+            --stat-soft:
+              rgba(239, 68, 68, 0.14);
+          }
+
+          .stat-purple {
+            --stat-color: #c084fc;
+            --stat-soft:
+              rgba(168, 85, 247, 0.14);
+          }
+
+          .dashboard-alert {
+            display: flex;
+            align-items: flex-start;
+            gap: 14px;
+            margin-top: 20px;
+            padding: 17px;
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            border-radius: var(--radius-medium);
+            background:
+              linear-gradient(
+                135deg,
+                rgba(120, 53, 15, 0.42),
+                rgba(69, 26, 3, 0.32)
+              );
+          }
+
+          .dashboard-alert-icon {
+            width: 43px;
+            height: 43px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            border-radius: 12px;
+            background: rgba(245, 158, 11, 0.16);
+            color: #fbbf24;
+            font-size: 21px;
+          }
+
+          .dashboard-alert h3 {
+            margin: 0;
+            color: #fde68a;
+          }
+
+          .dashboard-alert p {
+            margin: 6px 0 0;
+            color: #e8c991;
+            font-size: 14px;
+          }
+
+          .dashboard-section {
+            margin-top: 20px;
+            padding: 21px;
+            border: 1px solid var(--border-main);
+            border-radius: var(--radius-large);
+            background: var(--bg-card);
+            box-shadow: var(--shadow-card);
+          }
+
+          .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+          }
+
+          .section-title-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+          }
+
+          .section-icon {
+            width: 43px;
+            height: 43px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            background: var(--primary-soft);
+            color: #60a5fa;
+            font-size: 20px;
+          }
+
+          .section-header h2 {
+            margin: 0;
+            font-size: 20px;
+          }
+
+          .section-header p {
+            margin: 4px 0 0;
+            color: var(--text-muted);
+            font-size: 13px;
+          }
+
+          .section-count {
+            padding: 7px 11px;
+            border: 1px solid var(--border-main);
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.07);
+            color: var(--text-secondary);
+            font-size: 12px;
+          }
+
+          .dashboard-filters {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            flex-wrap: wrap;
+          }
+
+          .dashboard-filter {
+            min-height: 42px;
+            padding: 9px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border-strong);
+            background: rgba(10, 25, 44, 0.92);
+            color: white;
+            font-size: 14px;
+          }
+
+          .month-nav-button {
+            min-height: 42px;
+            padding: 9px 13px;
+            border: 1px solid var(--border-main);
+            border-radius: 10px;
+            background: rgba(148, 163, 184, 0.08);
+            color: var(--text-main);
+            cursor: pointer;
+          }
+
+          .current-month-button {
+            background: var(--primary-soft);
+            color: #93c5fd;
+            border-color: rgba(59, 130, 246, 0.25);
+          }
+
+          .current-month-button:disabled {
+            cursor: not-allowed;
+          }
+
+          .money-grid {
+            display: grid;
+            grid-template-columns:
+              repeat(
+                3,
+                minmax(190px, 1fr)
+              );
+            gap: 13px;
+          }
+
+          .money-card {
+            padding: 17px;
+            border: 1px solid var(--border-main);
+            border-radius: var(--radius-medium);
+            background: rgba(9, 24, 43, 0.74);
+          }
+
+          .money-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+          }
+
+          .money-card-title {
+            color: var(--text-secondary);
+            font-size: 14px;
+          }
+
+          .money-card-icon {
+            width: 35px;
+            height: 35px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            background: rgba(148, 163, 184, 0.08);
+            font-size: 17px;
+          }
+
+          .money-card-value {
+            margin: 15px 0 0;
+            font-size: 22px;
+            font-weight: 800;
+          }
+
+          .money-card-subtitle {
+            margin: 6px 0 0;
+            color: var(--text-muted);
+            font-size: 12px;
+          }
+
+          .value-success {
+            color: #4ade80;
+          }
+
+          .value-danger {
+            color: #f87171;
+          }
+
+          .value-warning {
+            color: #facc15;
+          }
+
+          .value-info {
+            color: #60a5fa;
+          }
+
+          .dual-money-grid {
+            display: grid;
+            grid-template-columns:
+              repeat(
+                4,
+                minmax(190px, 1fr)
+              );
+            gap: 13px;
+          }
+
+          .dual-money-card {
+            padding: 17px;
+            border: 1px solid var(--border-main);
+            border-radius: var(--radius-medium);
+            background: rgba(9, 24, 43, 0.74);
+          }
+
+          .dual-money-card h3 {
+            margin: 0;
+            font-size: 15px;
+          }
+
+          .dual-money-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-top: 14px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border-main);
+          }
+
+          .currency-label {
+            color: var(--text-muted);
+            font-size: 12px;
+          }
+
+          .dual-money-row strong {
+            font-size: 16px;
+          }
+
+          .empty-state {
+            padding: 25px;
+            border: 1px dashed var(--border-strong);
+            border-radius: var(--radius-medium);
+            background: rgba(10, 24, 42, 0.45);
+            text-align: center;
+            color: var(--text-muted);
+          }
+
+          .negative-alert {
+            margin-top: 20px;
+            padding: 20px;
+            border: 1px solid rgba(239, 68, 68, 0.26);
+            border-radius: var(--radius-large);
+            background: rgba(127, 29, 29, 0.25);
+          }
+
+          .negative-alert h2 {
+            margin-top: 0;
+            color: #fecaca;
+          }
+
+          .negative-grid {
+            display: grid;
+            grid-template-columns:
+              repeat(
+                auto-fit,
+                minmax(220px, 1fr)
+              );
+            gap: 12px;
+          }
+
+          .negative-card {
+            padding: 14px;
+            border: 1px solid rgba(239, 68, 68, 0.23);
+            border-radius: 12px;
+            background: rgba(127, 29, 29, 0.28);
+          }
+
+          .negative-card h3 {
+            margin-top: 0;
+          }
+
+          .tower-balance-grid {
+            display: grid;
+            grid-template-columns:
+              repeat(
+                auto-fit,
+                minmax(240px, 1fr)
+              );
+            gap: 13px;
+          }
+
+          .tower-balance-card {
+            position: relative;
+            overflow: hidden;
+            padding: 18px;
+            border: 1px solid var(--border-main);
+            border-radius: var(--radius-medium);
+            background:
+              linear-gradient(
+                135deg,
+                rgba(18, 39, 66, 0.92),
+                rgba(10, 25, 44, 0.92)
+              );
+          }
+
+          .tower-balance-card h3 {
+            margin: 0 0 17px;
+          }
+
+          .tower-balance-line {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 0;
+            border-top: 1px solid var(--border-main);
+          }
+
+          .partner-grid {
+            display: grid;
+            grid-template-columns:
+              repeat(
+                auto-fit,
+                minmax(280px, 1fr)
+              );
+            gap: 13px;
+          }
+
+          .partner-card {
+            padding: 18px;
+            border: 1px solid var(--border-main);
+            border-radius: var(--radius-medium);
+            background: rgba(9, 24, 43, 0.76);
+          }
+
+          .partner-name {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 14px;
+          }
+
+          .partner-avatar {
+            width: 42px;
+            height: 42px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 13px;
+            background: rgba(168, 85, 247, 0.14);
+            font-size: 20px;
+          }
+
+          .partner-name h3 {
+            margin: 0;
+          }
+
+          .partner-line {
+            display: flex;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 11px 0;
+            border-top: 1px solid var(--border-main);
+            color: var(--text-secondary);
+          }
+
+          .partner-line strong {
+            color: var(--text-main);
+            text-align: left;
+          }
+
+          .activities-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+          }
+
+          .activity-card {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            padding: 14px;
+            border: 1px solid var(--border-main);
+            border-radius: 12px;
+            background: rgba(9, 24, 43, 0.72);
+          }
+
+          .activity-main {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+          }
+
+          .activity-icon {
+            width: 43px;
+            height: 43px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            border-radius: 12px;
+            font-size: 21px;
+            font-weight: 800;
+          }
+
+          .activity-success .activity-icon {
+            background: rgba(34, 197, 94, 0.14);
+            color: #4ade80;
+          }
+
+          .activity-danger .activity-icon {
+            background: rgba(239, 68, 68, 0.14);
+            color: #f87171;
+          }
+
+          .activity-info .activity-icon {
+            background: rgba(59, 130, 246, 0.14);
+            color: #60a5fa;
+          }
+
+          .activity-warning .activity-icon {
+            background: rgba(245, 158, 11, 0.14);
+            color: #fbbf24;
+          }
+
+          .activity-text h3 {
+            margin: 0;
+            font-size: 15px;
+          }
+
+          .activity-text p {
+            margin: 4px 0 0;
+            color: var(--text-muted);
+            font-size: 12px;
+            line-height: 1.5;
+          }
+
+          .activity-amount {
+            flex-shrink: 0;
+            font-size: 17px;
+            font-weight: 800;
+          }
+
+          .activity-success .activity-amount {
+            color: #4ade80;
+          }
+
+          .activity-danger .activity-amount {
+            color: #f87171;
+          }
+
+          .activity-info .activity-amount {
+            color: #60a5fa;
+          }
+
+          .activity-warning .activity-amount {
+            color: #fbbf24;
+          }
+
+          @media (max-width: 1200px) {
+            .stats-grid {
+              grid-template-columns:
+                repeat(
+                  3,
+                  minmax(160px, 1fr)
+                );
+            }
+
+            .dual-money-grid {
+              grid-template-columns:
+                repeat(
+                  2,
+                  minmax(200px, 1fr)
+                );
+            }
+          }
+
+          @media (max-width: 900px) {
+            .money-grid {
+              grid-template-columns:
+                repeat(
+                  2,
+                  minmax(180px, 1fr)
+                );
+            }
+          }
+
+          @media (max-width: 650px) {
+            .dashboard-hero {
+              padding: 18px;
+            }
+
+            .dashboard-hero h1 {
+              font-size: 23px;
+            }
+
+            .dashboard-date-box {
+              width: 100%;
+            }
+
+            .stats-grid {
+              grid-template-columns:
+                repeat(
+                  2,
+                  minmax(135px, 1fr)
+                );
+              gap: 10px;
+            }
+
+            .stat-card {
+              min-height: 120px;
+              padding: 14px;
+            }
+
+            .stat-value {
+              font-size: 24px;
+            }
+
+            .dashboard-section {
+              padding: 15px;
+            }
+
+            .dashboard-filters {
+              width: 100%;
+            }
+
+            .dashboard-filter,
+            .month-nav-button {
+              flex: 1 1 145px;
+              width: 100%;
+            }
+
+            .money-grid,
+            .dual-money-grid {
+              grid-template-columns: 1fr;
+            }
+
+            .activity-card {
+              align-items: flex-start;
+            }
+
+            .activity-main {
+              align-items: flex-start;
+            }
+
+            .activity-amount {
+              font-size: 15px;
+            }
+          }
+
+          @media (max-width: 390px) {
+            .stats-grid {
+              grid-template-columns: 1fr;
+            }
+          }
+        `}
+      </style>
+
+      <section className="dashboard-hero">
+        <div className="dashboard-hero-content">
+          <h1>
+            🏠 لوحة التحكم
+          </h1>
 
           <p>
-            يوجد{" "}
-            {oldUnassignedIncomes.length}{" "}
-            عملية إيراد قديمة لم يتم تحديد
-            هل دخلت إلى الصندوق أو استلمها
-            شريك.
-          </p>
-
-          <p>
-            افتح صفحة الإيرادات واضغط تعديل
-            على كل عملية وحدد المستلم.
+            نظرة شاملة على الوضع المالي
+            والتشغيلي للأبراج
           </p>
         </div>
-      )}
 
-      <div
-        style={{
-          background: "#1e293b",
-          padding: 20,
-          borderRadius: 10,
-          marginTop: 25,
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            justifyContent:
-              "space-between",
-            alignItems: "center",
-            gap: 15,
-            flexWrap: "wrap",
-            marginBottom: 22,
-          }}
-        >
-          <div>
-            <h2
-              style={{
-                margin: 0,
-              }}
-            >
-              📅 ملخص شهر{" "}
-              {formatMonthName(
-                selectedMonth
-              )}
-            </h2>
-
-            <p
-              style={{
-                color: "#cbd5e1",
-                marginBottom: 0,
-              }}
-            >
-              البرج:{" "}
-              <strong>
-                {selectedTowerName}
-              </strong>
-            </p>
+        <div className="dashboard-date-box">
+          <div className="dashboard-date-icon">
+            📅
           </div>
 
-          <div
-            className="no-print"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              flexWrap: "wrap",
-            }}
-          >
+          <div>
+            <small>تاريخ اليوم</small>
+
+            <strong>
+              {formatDisplayDate(
+                getToday()
+              )}
+            </strong>
+          </div>
+        </div>
+      </section>
+
+      <section className="stats-grid">
+        <div className="stat-card stat-blue">
+          <div className="stat-card-top">
+            <span className="stat-label">
+              عدد الأبراج
+            </span>
+
+            <span className="stat-icon">
+              🗼
+            </span>
+          </div>
+
+          <div className="stat-value">
+            {towers.length}
+          </div>
+        </div>
+
+        <div className="stat-card stat-green">
+          <div className="stat-card-top">
+            <span className="stat-label">
+              الأبراج العاملة
+            </span>
+
+            <span className="stat-icon">
+              ✓
+            </span>
+          </div>
+
+          <div className="stat-value">
+            {workingTowers}
+          </div>
+        </div>
+
+        <div className="stat-card stat-yellow">
+          <div className="stat-card-top">
+            <span className="stat-label">
+              قيد الصيانة
+            </span>
+
+            <span className="stat-icon">
+              🔧
+            </span>
+          </div>
+
+          <div className="stat-value">
+            {maintenanceTowers}
+          </div>
+        </div>
+
+        <div className="stat-card stat-red">
+          <div className="stat-card-top">
+            <span className="stat-label">
+              الأبراج المتوقفة
+            </span>
+
+            <span className="stat-icon">
+              !
+            </span>
+          </div>
+
+          <div className="stat-value">
+            {stoppedTowers}
+          </div>
+        </div>
+
+        <div className="stat-card stat-purple">
+          <div className="stat-card-top">
+            <span className="stat-label">
+              عدد الشركاء
+            </span>
+
+            <span className="stat-icon">
+              👥
+            </span>
+          </div>
+
+          <div className="stat-value">
+            {uniquePartnersCount}
+          </div>
+        </div>
+      </section>
+
+      {allOldUnassignedIncomes.length >
+        0 && (
+        <section className="dashboard-alert">
+          <div className="dashboard-alert-icon">
+            ⚠
+          </div>
+
+          <div>
+            <h3>
+              إيرادات قديمة تحتاج تحديد
+              المستلم
+            </h3>
+
+            <p>
+              يوجد{" "}
+              <strong>
+                {
+                  allOldUnassignedIncomes.length
+                }
+              </strong>{" "}
+              عملية إيراد لم يتم تحديد هل
+              دخلت إلى صندوق البرج أو
+              استلمها أحد الشركاء.
+            </p>
+
+            <p>
+              افتح صفحة الإيرادات وعدّل
+              العمليات القديمة حتى تصبح
+              أرصدة الصندوق دقيقة.
+            </p>
+          </div>
+        </section>
+      )}
+
+      <section className="dashboard-section">
+        <div className="section-header">
+          <div className="section-title-row">
+            <div className="section-icon">
+              📊
+            </div>
+
+            <div>
+              <h2>
+                ملخص{" "}
+                {formatMonthName(
+                  selectedMonth
+                )}
+              </h2>
+
+              <p>
+                {selectedTowerName}
+              </p>
+            </div>
+          </div>
+
+          <div className="dashboard-filters">
             <select
               value={selectedTowerId}
               onChange={(event) =>
@@ -1099,10 +1932,10 @@ function Dashboard() {
                   event.target.value
                 )
               }
-              style={filterInputStyle}
+              className="dashboard-filter"
             >
               <option value="all">
-                🗼 جميع الأبراج
+                جميع الأبراج
               </option>
 
               {towers.map((tower) => (
@@ -1120,9 +1953,9 @@ function Dashboard() {
               onClick={() =>
                 changeMonth(-1)
               }
-              style={monthButtonStyle}
+              className="month-nav-button"
             >
-              ◀ الشهر السابق
+              الشهر السابق
             </button>
 
             <input
@@ -1137,7 +1970,7 @@ function Dashboard() {
                   );
                 }
               }}
-              style={filterInputStyle}
+              className="dashboard-filter"
             />
 
             <button
@@ -1145,524 +1978,552 @@ function Dashboard() {
               onClick={() =>
                 changeMonth(1)
               }
-              style={monthButtonStyle}
+              className="month-nav-button"
             >
-              الشهر التالي ▶
+              الشهر التالي
             </button>
 
             <button
               type="button"
+              disabled={isCurrentMonth}
               onClick={() =>
                 setSelectedMonth(
                   getCurrentMonth()
                 )
               }
-              disabled={isCurrentMonth}
-              style={{
-                ...monthButtonStyle,
-
-                background:
-                  isCurrentMonth
-                    ? "#64748b"
-                    : "#2563eb",
-
-                cursor:
-                  isCurrentMonth
-                    ? "not-allowed"
-                    : "pointer",
-
-                opacity:
-                  isCurrentMonth
-                    ? 0.7
-                    : 1,
-              }}
+              className="month-nav-button current-month-button"
             >
-              📍 الشهر الحالي
+              الشهر الحالي
             </button>
           </div>
         </div>
 
         <div
           style={{
-            display: "flex",
-            gap: 15,
-            flexWrap: "wrap",
+            marginBottom: 14,
           }}
         >
-          <div style={monthCardStyle}>
-            <h3>إيرادات الدولار</h3>
+          <span className="section-count">
+            {monthlyOperationCount} حركة
+            مالية خلال الشهر
+          </span>
+        </div>
 
-            <h2
-              style={{
-                color: "#86efac",
-              }}
-            >
+        <div className="money-grid">
+          <div className="money-card">
+            <div className="money-card-header">
+              <span className="money-card-title">
+                إيرادات الدولار
+              </span>
+
+              <span className="money-card-icon">
+                ↙
+              </span>
+            </div>
+
+            <div className="money-card-value value-success">
               {formatNumber(incomeUSD)} USD
-            </h2>
+            </div>
+
+            <p className="money-card-subtitle">
+              {
+                selectedMonthIncomes.filter(
+                  (income) =>
+                    income.currency ===
+                    "USD"
+                ).length
+              }{" "}
+              عملية إيراد
+            </p>
           </div>
 
-          <div style={monthCardStyle}>
-            <h3>مصروفات الدولار</h3>
+          <div className="money-card">
+            <div className="money-card-header">
+              <span className="money-card-title">
+                مصروفات الدولار
+              </span>
 
-            <h2
-              style={{
-                color: "#fca5a5",
-              }}
-            >
+              <span className="money-card-icon">
+                ↗
+              </span>
+            </div>
+
+            <div className="money-card-value value-danger">
               {formatNumber(
                 expenseUSD
               )}{" "}
               USD
-            </h2>
+            </div>
+
+            <p className="money-card-subtitle">
+              {
+                selectedMonthExpenses.filter(
+                  (expense) =>
+                    expense.currency ===
+                    "USD"
+                ).length
+              }{" "}
+              عملية مصروف
+            </p>
           </div>
 
-          <div style={monthCardStyle}>
-            <h3>صافي الدولار</h3>
+          <div className="money-card">
+            <div className="money-card-header">
+              <span className="money-card-title">
+                صافي الدولار
+              </span>
 
-            <h2
-              style={{
-                color:
-                  netUSD >= 0
-                    ? "#86efac"
-                    : "#fca5a5",
-              }}
+              <span className="money-card-icon">
+                =
+              </span>
+            </div>
+
+            <div
+              className={`money-card-value ${
+                netUSD >= 0
+                  ? "value-success"
+                  : "value-danger"
+              }`}
             >
               {formatNumber(netUSD)} USD
-            </h2>
+            </div>
+
+            <p className="money-card-subtitle">
+              الإيرادات ناقص المصروفات
+            </p>
           </div>
 
-          <div style={monthCardStyle}>
-            <h3>إيرادات الليرة</h3>
+          <div className="money-card">
+            <div className="money-card-header">
+              <span className="money-card-title">
+                إيرادات الليرة
+              </span>
 
-            <h2
-              style={{
-                color: "#86efac",
-              }}
-            >
+              <span className="money-card-icon">
+                ↙
+              </span>
+            </div>
+
+            <div className="money-card-value value-success">
               {formatNumber(incomeSYP)} SYP
-            </h2>
+            </div>
+
+            <p className="money-card-subtitle">
+              {
+                selectedMonthIncomes.filter(
+                  (income) =>
+                    income.currency ===
+                    "SYP"
+                ).length
+              }{" "}
+              عملية إيراد
+            </p>
           </div>
 
-          <div style={monthCardStyle}>
-            <h3>مصروفات الليرة</h3>
+          <div className="money-card">
+            <div className="money-card-header">
+              <span className="money-card-title">
+                مصروفات الليرة
+              </span>
 
-            <h2
-              style={{
-                color: "#fca5a5",
-              }}
-            >
+              <span className="money-card-icon">
+                ↗
+              </span>
+            </div>
+
+            <div className="money-card-value value-danger">
               {formatNumber(
                 expenseSYP
               )}{" "}
               SYP
-            </h2>
+            </div>
+
+            <p className="money-card-subtitle">
+              {
+                selectedMonthExpenses.filter(
+                  (expense) =>
+                    expense.currency ===
+                    "SYP"
+                ).length
+              }{" "}
+              عملية مصروف
+            </p>
           </div>
 
-          <div style={monthCardStyle}>
-            <h3>صافي الليرة</h3>
+          <div className="money-card">
+            <div className="money-card-header">
+              <span className="money-card-title">
+                صافي الليرة
+              </span>
 
-            <h2
-              style={{
-                color:
-                  netSYP >= 0
-                    ? "#86efac"
-                    : "#fca5a5",
-              }}
+              <span className="money-card-icon">
+                =
+              </span>
+            </div>
+
+            <div
+              className={`money-card-value ${
+                netSYP >= 0
+                  ? "value-success"
+                  : "value-danger"
+              }`}
             >
               {formatNumber(netSYP)} SYP
-            </h2>
+            </div>
+
+            <p className="money-card-subtitle">
+              الإيرادات ناقص المصروفات
+            </p>
           </div>
         </div>
 
         {selectedMonthIncomes.length ===
           0 &&
           selectedMonthExpenses.length ===
+            0 &&
+          selectedMonthTransactions.length ===
             0 && (
             <div
+              className="empty-state"
               style={{
-                background: "#334155",
-                padding: 15,
-                borderRadius: 8,
-                marginTop: 18,
-                color: "#fcd34d",
+                marginTop: 15,
               }}
             >
-              لا توجد إيرادات أو مصروفات
-              مسجلة لبرج{" "}
-              <strong>
-                {selectedTowerName}
-              </strong>{" "}
-              خلال شهر{" "}
-              {formatMonthName(
-                selectedMonth
-              )}
-              .
+              لا توجد حركات مالية مسجلة
+              ضمن هذا الشهر والبرج.
             </div>
           )}
-      </div>
+      </section>
 
-      <div
-        style={{
-          background: "#1e293b",
-          padding: 20,
-          borderRadius: 10,
-          marginTop: 25,
-        }}
-      >
-        <h2>
-          📥 مكان إيرادات شهر{" "}
-          {formatMonthName(selectedMonth)}
-        </h2>
+      <section className="dashboard-section">
+        <div className="section-header">
+          <div className="section-title-row">
+            <div className="section-icon">
+              📥
+            </div>
 
-        <p style={{ color: "#cbd5e1" }}>
-          البرج: {selectedTowerName}
-        </p>
+            <div>
+              <h2>
+                مكان إيرادات الشهر
+              </h2>
 
-        <div
-          style={{
-            display: "flex",
-            gap: 15,
-            flexWrap: "wrap",
-          }}
-        >
-          <div style={monthCardStyle}>
-            <h3>💼 دخل إلى الصندوق</h3>
+              <p>
+                توزيع الإيرادات حسب مكان
+                استلامها
+              </p>
+            </div>
+          </div>
+        </div>
 
-            <p>
-              <strong>
+        <div className="dual-money-grid">
+          <div className="dual-money-card">
+            <h3>
+              💼 دخل إلى الصندوق
+            </h3>
+
+            <div className="dual-money-row">
+              <span className="currency-label">
+                الدولار
+              </span>
+
+              <strong className="value-success">
                 {formatNumber(
-                  selectedMonthFundIncomeUSD
+                  directFundIncomeUSD
                 )}{" "}
                 USD
               </strong>
-            </p>
+            </div>
 
-            <p>
-              <strong>
+            <div className="dual-money-row">
+              <span className="currency-label">
+                الليرة
+              </span>
+
+              <strong className="value-success">
                 {formatNumber(
-                  selectedMonthFundIncomeSYP
+                  directFundIncomeSYP
                 )}{" "}
                 SYP
               </strong>
-            </p>
+            </div>
           </div>
 
-          <div style={monthCardStyle}>
-            <h3>👤 استلمه الشركاء</h3>
+          <div className="dual-money-card">
+            <h3>
+              👤 استلمه الشركاء
+            </h3>
 
-            <p>
-              <strong>
+            <div className="dual-money-row">
+              <span className="currency-label">
+                الدولار
+              </span>
+
+              <strong className="value-warning">
                 {formatNumber(
-                  selectedMonthPartnerIncomeUSD
+                  partnerIncomeUSD
                 )}{" "}
                 USD
               </strong>
-            </p>
+            </div>
 
-            <p>
-              <strong>
+            <div className="dual-money-row">
+              <span className="currency-label">
+                الليرة
+              </span>
+
+              <strong className="value-warning">
                 {formatNumber(
-                  selectedMonthPartnerIncomeSYP
+                  partnerIncomeSYP
                 )}{" "}
                 SYP
               </strong>
-            </p>
+            </div>
           </div>
 
-          <div style={monthCardStyle}>
+          <div className="dual-money-card">
             <h3>
               🏦 استلمته جهة أخرى
             </h3>
 
-            <p>
-              <strong>
+            <div className="dual-money-row">
+              <span className="currency-label">
+                الدولار
+              </span>
+
+              <strong className="value-info">
                 {formatNumber(
-                  selectedMonthOtherIncomeUSD
+                  otherIncomeUSD
                 )}{" "}
                 USD
               </strong>
-            </p>
+            </div>
 
-            <p>
-              <strong>
+            <div className="dual-money-row">
+              <span className="currency-label">
+                الليرة
+              </span>
+
+              <strong className="value-info">
                 {formatNumber(
-                  selectedMonthOtherIncomeSYP
+                  otherIncomeSYP
                 )}{" "}
                 SYP
               </strong>
-            </p>
+            </div>
           </div>
 
-          <div style={monthCardStyle}>
-            <h3>⚠️ مستلم غير محدد</h3>
+          <div className="dual-money-card">
+            <h3>
+              ⚠ مستلم غير محدد
+            </h3>
 
-            <p>
-              <strong>
+            <div className="dual-money-row">
+              <span className="currency-label">
+                الدولار
+              </span>
+
+              <strong className="value-danger">
                 {formatNumber(
-                  selectedMonthUnassignedUSD
+                  unassignedIncomeUSD
                 )}{" "}
                 USD
               </strong>
-            </p>
+            </div>
 
-            <p>
-              <strong>
+            <div className="dual-money-row">
+              <span className="currency-label">
+                الليرة
+              </span>
+
+              <strong className="value-danger">
                 {formatNumber(
-                  selectedMonthUnassignedSYP
+                  unassignedIncomeSYP
                 )}{" "}
                 SYP
               </strong>
-            </p>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div
-        style={{
-          background: "#1e293b",
-          padding: 20,
-          borderRadius: 10,
-          marginTop: 25,
-        }}
-      >
-        <h2>
-          💼 حركة الصندوق خلال شهر{" "}
-          {formatMonthName(selectedMonth)}
-        </h2>
+      <section className="dashboard-section">
+        <div className="section-header">
+          <div className="section-title-row">
+            <div className="section-icon">
+              💼
+            </div>
 
-        <p style={{ color: "#cbd5e1" }}>
-          البرج: {selectedTowerName}
-        </p>
+            <div>
+              <h2>
+                حركة الصندوق الشهرية
+              </h2>
 
-        <div
-          style={{
-            display: "flex",
-            gap: 15,
-            flexWrap: "wrap",
-          }}
-        >
-          <div style={monthCardStyle}>
+              <p>
+                {formatMonthName(
+                  selectedMonth
+                )}{" "}
+                — {selectedTowerName}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="dual-money-grid">
+          <div className="dual-money-card">
             <h3>
-              ➕ حركات داخلة للصندوق
+              ➕ حركات داخلة
             </h3>
 
-            <p>
-              <strong
-                style={{
-                  color: "#86efac",
-                }}
-              >
+            <div className="dual-money-row">
+              <span className="currency-label">
+                الدولار
+              </span>
+
+              <strong className="value-success">
                 {formatNumber(
-                  selectedMonthFundInUSD
+                  monthFundInUSD
                 )}{" "}
                 USD
               </strong>
-            </p>
+            </div>
 
-            <p>
-              <strong
-                style={{
-                  color: "#86efac",
-                }}
-              >
+            <div className="dual-money-row">
+              <span className="currency-label">
+                الليرة
+              </span>
+
+              <strong className="value-success">
                 {formatNumber(
-                  selectedMonthFundInSYP
+                  monthFundInSYP
                 )}{" "}
                 SYP
               </strong>
-            </p>
+            </div>
           </div>
 
-          <div style={monthCardStyle}>
+          <div className="dual-money-card">
             <h3>
-              ➖ حركات خارجة من الصندوق
+              ➖ حركات خارجة
             </h3>
 
-            <p>
-              <strong
-                style={{
-                  color: "#fca5a5",
-                }}
-              >
+            <div className="dual-money-row">
+              <span className="currency-label">
+                الدولار
+              </span>
+
+              <strong className="value-danger">
                 {formatNumber(
-                  selectedMonthFundOutUSD
+                  monthFundOutUSD
                 )}{" "}
                 USD
               </strong>
-            </p>
+            </div>
 
-            <p>
-              <strong
-                style={{
-                  color: "#fca5a5",
-                }}
-              >
+            <div className="dual-money-row">
+              <span className="currency-label">
+                الليرة
+              </span>
+
+              <strong className="value-danger">
                 {formatNumber(
-                  selectedMonthFundOutSYP
+                  monthFundOutSYP
                 )}{" "}
                 SYP
               </strong>
-            </p>
+            </div>
           </div>
 
-          <div style={monthCardStyle}>
+          <div className="dual-money-card">
             <h3>
-              💸 مصروفات دفعها الصندوق
+              💸 مصروفات الصندوق
             </h3>
 
-            <p>
-              <strong
-                style={{
-                  color: "#fca5a5",
-                }}
-              >
+            <div className="dual-money-row">
+              <span className="currency-label">
+                الدولار
+              </span>
+
+              <strong className="value-danger">
                 {formatNumber(
-                  selectedMonthFundExpensesUSD
+                  fundExpenseUSD
                 )}{" "}
                 USD
               </strong>
-            </p>
+            </div>
 
-            <p>
-              <strong
-                style={{
-                  color: "#fca5a5",
-                }}
-              >
+            <div className="dual-money-row">
+              <span className="currency-label">
+                الليرة
+              </span>
+
+              <strong className="value-danger">
                 {formatNumber(
-                  selectedMonthFundExpensesSYP
+                  fundExpenseSYP
                 )}{" "}
                 SYP
               </strong>
-            </p>
+            </div>
           </div>
 
-          <div style={monthCardStyle}>
+          <div className="dual-money-card">
             <h3>
               📊 صافي حركة الصندوق
             </h3>
 
-            <p>
+            <div className="dual-money-row">
+              <span className="currency-label">
+                الدولار
+              </span>
+
               <strong
-                style={{
-                  color:
-                    selectedMonthFundMovementUSD >=
-                    0
-                      ? "#86efac"
-                      : "#fca5a5",
-                }}
+                className={
+                  fundMovementUSD >= 0
+                    ? "value-success"
+                    : "value-danger"
+                }
               >
                 {formatNumber(
-                  selectedMonthFundMovementUSD
+                  fundMovementUSD
                 )}{" "}
                 USD
               </strong>
-            </p>
+            </div>
 
-            <p>
+            <div className="dual-money-row">
+              <span className="currency-label">
+                الليرة
+              </span>
+
               <strong
-                style={{
-                  color:
-                    selectedMonthFundMovementSYP >=
-                    0
-                      ? "#86efac"
-                      : "#fca5a5",
-                }}
+                className={
+                  fundMovementSYP >= 0
+                    ? "value-success"
+                    : "value-danger"
+                }
               >
                 {formatNumber(
-                  selectedMonthFundMovementSYP
+                  fundMovementSYP
                 )}{" "}
                 SYP
               </strong>
-            </p>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
       {negativeBalanceTowers.length >
         0 && (
-        <div
-          style={{
-            background: "#7f1d1d",
-            padding: 20,
-            borderRadius: 10,
-            marginTop: 25,
-          }}
-        >
-          <h2>⚠️ تنبيهات الصندوق</h2>
+        <section className="negative-alert">
+          <h2>
+            ⚠ تنبيهات أرصدة الصندوق
+          </h2>
 
-          {negativeBalanceTowers.map(
-            (tower) => (
-              <div
-                key={tower.id}
-                style={{
-                  background: "#991b1b",
-                  padding: 12,
-                  borderRadius: 8,
-                  marginBottom: 8,
-                }}
-              >
-                <strong>
-                  🗼 {tower.name}
-                </strong>
-
-                <p>
-                  رصيد الدولار:{" "}
-                  {formatNumber(
-                    tower.balanceUSD
-                  )}{" "}
-                  USD
-                </p>
-
-                <p>
-                  رصيد الليرة:{" "}
-                  {formatNumber(
-                    tower.balanceSYP
-                  )}{" "}
-                  SYP
-                </p>
-              </div>
-            )
-          )}
-        </div>
-      )}
-
-      <div
-        style={{
-          background: "#1e293b",
-          padding: 20,
-          borderRadius: 10,
-          marginTop: 25,
-        }}
-      >
-        <h2>💼 أرصدة صناديق الأبراج</h2>
-
-        <p style={{ color: "#cbd5e1" }}>
-          الأرصدة الحالية حتى تاريخ اليوم.
-        </p>
-
-        {visibleTowerBalances.length === 0 ? (
-          <p>لا يوجد أبراج مسجلة.</p>
-        ) : (
-          <div
-            style={{
-              display: "flex",
-              gap: 12,
-              flexWrap: "wrap",
-            }}
-          >
-            {visibleTowerBalances.map(
+          <div className="negative-grid">
+            {negativeBalanceTowers.map(
               (tower) => (
                 <div
                   key={tower.id}
-                  style={{
-                    background:
-                      "#334155",
-                    padding: 15,
-                    borderRadius: 8,
-                    minWidth: 230,
-                    flex: "1 1 230px",
-                  }}
+                  className="negative-card"
                 >
                   <h3>
                     🗼 {tower.name}
@@ -1670,15 +2531,7 @@ function Dashboard() {
 
                   <p>
                     الدولار:{" "}
-                    <strong
-                      style={{
-                        color:
-                          tower.balanceUSD >=
-                          0
-                            ? "#86efac"
-                            : "#fca5a5",
-                      }}
-                    >
+                    <strong>
                       {formatNumber(
                         tower.balanceUSD
                       )}{" "}
@@ -1688,15 +2541,7 @@ function Dashboard() {
 
                   <p>
                     الليرة:{" "}
-                    <strong
-                      style={{
-                        color:
-                          tower.balanceSYP >=
-                          0
-                            ? "#86efac"
-                            : "#fca5a5",
-                      }}
-                    >
+                    <strong>
                       {formatNumber(
                         tower.balanceSYP
                       )}{" "}
@@ -1707,226 +2552,300 @@ function Dashboard() {
               )
             )}
           </div>
+        </section>
+      )}
+
+      <section className="dashboard-section">
+        <div className="section-header">
+          <div className="section-title-row">
+            <div className="section-icon">
+              🏦
+            </div>
+
+            <div>
+              <h2>
+                أرصدة صناديق الأبراج
+              </h2>
+
+              <p>
+                الأرصدة التراكمية الحالية
+              </p>
+            </div>
+          </div>
+
+          <span className="section-count">
+            {visibleTowerBalances.length} برج
+          </span>
+        </div>
+
+        {visibleTowerBalances.length ===
+        0 ? (
+          <div className="empty-state">
+            لا يوجد أبراج مسجلة.
+          </div>
+        ) : (
+          <div className="tower-balance-grid">
+            {visibleTowerBalances.map(
+              (tower) => (
+                <div
+                  key={tower.id}
+                  className="tower-balance-card"
+                >
+                  <h3>
+                    🗼 {tower.name}
+                  </h3>
+
+                  <div className="tower-balance-line">
+                    <span>
+                      رصيد الدولار
+                    </span>
+
+                    <strong
+                      className={
+                        tower.balanceUSD >=
+                        0
+                          ? "value-success"
+                          : "value-danger"
+                      }
+                    >
+                      {formatNumber(
+                        tower.balanceUSD
+                      )}{" "}
+                      USD
+                    </strong>
+                  </div>
+
+                  <div className="tower-balance-line">
+                    <span>
+                      رصيد الليرة
+                    </span>
+
+                    <strong
+                      className={
+                        tower.balanceSYP >=
+                        0
+                          ? "value-success"
+                          : "value-danger"
+                      }
+                    >
+                      {formatNumber(
+                        tower.balanceSYP
+                      )}{" "}
+                      SYP
+                    </strong>
+                  </div>
+                </div>
+              )
+            )}
+          </div>
         )}
-      </div>
+      </section>
 
-      <div
-        style={{
-          background: "#1e293b",
-          padding: 20,
-          borderRadius: 10,
-          marginTop: 25,
-        }}
-      >
-        <h2>👥 حسابات الشركاء الحالية</h2>
+      <section className="dashboard-section">
+        <div className="section-header">
+          <div className="section-title-row">
+            <div className="section-icon">
+              👥
+            </div>
 
-        <p style={{ color: "#cbd5e1" }}>
-          البرج: {selectedTowerName}
-        </p>
+            <div>
+              <h2>
+                حسابات الشركاء
+              </h2>
+
+              <p>
+                {selectedTowerName}
+              </p>
+            </div>
+          </div>
+
+          <span className="section-count">
+            {partnerAccounts.length} حساب
+            نشط
+          </span>
+        </div>
 
         {partnerAccounts.length === 0 ? (
-          <p>
+          <div className="empty-state">
             لا توجد مستحقات أو سلف أو
             إيرادات بحوزة الشركاء.
-          </p>
+          </div>
         ) : (
-          partnerAccounts.map(
-            (partner) => (
-              <div
-                key={partner.id}
-                style={{
-                  background: "#334155",
-                  padding: 15,
-                  borderRadius: 8,
-                  marginBottom: 10,
-                }}
-              >
-                <h3>
-                  👤 {partner.name}
-                </h3>
+          <div className="partner-grid">
+            {partnerAccounts.map(
+              (partner) => (
+                <div
+                  key={partner.id}
+                  className="partner-card"
+                >
+                  <div className="partner-name">
+                    <div className="partner-avatar">
+                      👤
+                    </div>
 
-                <p>
-                  مستحق له:{" "}
-                  <strong>
-                    {formatNumber(
-                      partner.dueUSD
-                    )}{" "}
-                    USD
-                  </strong>
+                    <div>
+                      <h3>
+                        {partner.name}
+                      </h3>
+                    </div>
+                  </div>
 
-                  {" — "}
+                  <div className="partner-line">
+                    <span>
+                      مستحق له
+                    </span>
 
-                  <strong>
-                    {formatNumber(
-                      partner.dueSYP
-                    )}{" "}
-                    SYP
-                  </strong>
-                </p>
+                    <strong>
+                      {formatNumber(
+                        partner.dueUSD
+                      )}{" "}
+                      USD
+                      <br />
+                      {formatNumber(
+                        partner.dueSYP
+                      )}{" "}
+                      SYP
+                    </strong>
+                  </div>
 
-                <p>
-                  إيرادات بحوزته:{" "}
-                  <strong
-                    style={{
-                      color:
-                        partner.heldIncomeUSD >
-                          0 ||
-                        partner.heldIncomeSYP >
-                          0
-                          ? "#fcd34d"
-                          : "#86efac",
-                    }}
-                  >
-                    {formatNumber(
-                      partner.heldIncomeUSD
-                    )}{" "}
-                    USD
-                  </strong>
+                  <div className="partner-line">
+                    <span>
+                      إيرادات بحوزته
+                    </span>
 
-                  {" — "}
+                    <strong className="value-warning">
+                      {formatNumber(
+                        partner.heldIncomeUSD
+                      )}{" "}
+                      USD
+                      <br />
+                      {formatNumber(
+                        partner.heldIncomeSYP
+                      )}{" "}
+                      SYP
+                    </strong>
+                  </div>
 
-                  <strong
-                    style={{
-                      color:
-                        partner.heldIncomeUSD >
-                          0 ||
-                        partner.heldIncomeSYP >
-                          0
-                          ? "#fcd34d"
-                          : "#86efac",
-                    }}
-                  >
-                    {formatNumber(
-                      partner.heldIncomeSYP
-                    )}{" "}
-                    SYP
-                  </strong>
-                </p>
+                  <div className="partner-line">
+                    <span>
+                      سلفة بذمته
+                    </span>
 
-                <p>
-                  سلفة بذمته:{" "}
-                  <strong>
-                    {formatNumber(
-                      partner.advanceUSD
-                    )}{" "}
-                    USD
-                  </strong>
+                    <strong>
+                      {formatNumber(
+                        partner.advanceUSD
+                      )}{" "}
+                      USD
+                      <br />
+                      {formatNumber(
+                        partner.advanceSYP
+                      )}{" "}
+                      SYP
+                    </strong>
+                  </div>
 
-                  {" — "}
+                  <div className="partner-line">
+                    <span>
+                      أرباح مقدمًا
+                    </span>
 
-                  <strong>
-                    {formatNumber(
-                      partner.advanceSYP
-                    )}{" "}
-                    SYP
-                  </strong>
-                </p>
-
-                <p>
-                  أرباح مسحوبة مقدمًا:{" "}
-                  <strong>
-                    {formatNumber(
-                      partner.profitAdvanceUSD
-                    )}{" "}
-                    USD
-                  </strong>
-
-                  {" — "}
-
-                  <strong>
-                    {formatNumber(
-                      partner.profitAdvanceSYP
-                    )}{" "}
-                    SYP
-                  </strong>
-                </p>
-              </div>
-            )
-          )
+                    <strong>
+                      {formatNumber(
+                        partner.profitAdvanceUSD
+                      )}{" "}
+                      USD
+                      <br />
+                      {formatNumber(
+                        partner.profitAdvanceSYP
+                      )}{" "}
+                      SYP
+                    </strong>
+                  </div>
+                </div>
+              )
+            )}
+          </div>
         )}
-      </div>
+      </section>
 
-      <div
-        style={{
-          background: "#1e293b",
-          padding: 20,
-          borderRadius: 10,
-          marginTop: 25,
-        }}
-      >
-        <h2>🕒 آخر الحركات المالية</h2>
+      <section className="dashboard-section">
+        <div className="section-header">
+          <div className="section-title-row">
+            <div className="section-icon">
+              🕒
+            </div>
 
-        <p style={{ color: "#cbd5e1" }}>
-          البرج: {selectedTowerName}
-        </p>
+            <div>
+              <h2>
+                آخر الحركات المالية
+              </h2>
+
+              <p>
+                {selectedTowerName}
+              </p>
+            </div>
+          </div>
+        </div>
 
         {latestActivities.length ===
         0 ? (
-          <p>
-            لا يوجد حركات مالية حتى الآن.
-          </p>
+          <div className="empty-state">
+            لا يوجد حركات مالية مسجلة.
+          </div>
         ) : (
-          latestActivities.map(
-            (activity) => (
-              <div
-                key={activity.id}
-                style={{
-                  background: "#334155",
-                  padding: 15,
-                  borderRadius: 8,
-                  marginBottom: 10,
-                  display: "flex",
-                  justifyContent:
-                    "space-between",
-                  alignItems: "center",
-                  gap: 15,
-                  flexWrap: "wrap",
-                }}
-              >
-                <div>
-                  <strong>
-                    {getActivityIcon(
-                      activity.type
-                    )}{" "}
-                    {activity.title}
-                  </strong>
+          <div className="activities-list">
+            {latestActivities.map(
+              (activity) => {
+                const appearance =
+                  getActivityAppearance(
+                    activity.type
+                  );
 
-                  <p>
-                    🗼{" "}
-                    {activity.towerName}
-                  </p>
+                return (
+                  <div
+                    key={activity.id}
+                    className={`activity-card ${appearance.className}`}
+                  >
+                    <div className="activity-main">
+                      <div className="activity-icon">
+                        {appearance.icon}
+                      </div>
 
-                  <p>
-                    التاريخ:{" "}
-                    {activity.date}
-                  </p>
+                      <div className="activity-text">
+                        <h3>
+                          {activity.title}
+                        </h3>
 
-                  {activity.details && (
-                    <p>
-                      التفاصيل:{" "}
-                      {activity.details}
-                    </p>
-                  )}
-                </div>
+                        <p>
+                          {appearance.label} •{" "}
+                          {activity.towerName}
+                        </p>
 
-                <h3
-                  style={{
-                    color:
-                      getActivityColor(
-                        activity.type
-                      ),
-                  }}
-                >
-                  {formatNumber(
-                    activity.amount
-                  )}{" "}
-                  {activity.currency}
-                </h3>
-              </div>
-            )
-          )
+                        <p>
+                          {formatDisplayDate(
+                            activity.date
+                          )}
+
+                          {activity.details
+                            ? ` • ${activity.details}`
+                            : ""}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="activity-amount">
+                      {formatNumber(
+                        activity.amount
+                      )}{" "}
+                      {activity.currency}
+                    </div>
+                  </div>
+                );
+              }
+            )}
+          </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

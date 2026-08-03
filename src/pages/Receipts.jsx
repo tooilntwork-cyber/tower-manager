@@ -1,24 +1,104 @@
-import {
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { useMemo, useState } from "react";
+
+const readArray = (key) => {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved ? JSON.parse(saved) : [];
+  } catch {
+    return [];
+  }
+};
+
+const formatNumber = (value, digits = 2) => {
+  return Number(value || 0).toLocaleString(undefined, {
+    maximumFractionDigits: digits,
+  });
+};
+
+const formatDate = (value) => {
+  if (!value) return "غير محدد";
+
+  try {
+    const cleanDate = String(value).slice(0, 10);
+
+    return new Date(
+      `${cleanDate}T00:00:00`
+    ).toLocaleDateString("ar-SY");
+  } catch {
+    return value;
+  }
+};
+
+const getCurrentMonth = () => {
+  const now = new Date();
+
+  const year = now.getFullYear();
+
+  const month = String(
+    now.getMonth() + 1
+  ).padStart(2, "0");
+
+  return `${year}-${month}`;
+};
+
+const getRecordDate = (record) => {
+  return String(
+    record.date ||
+      record.createdAt ||
+      ""
+  ).slice(0, 10);
+};
+
+const transactionTypes = {
+  fundDeposit: {
+    name: "إيداع مباشر في الصندوق",
+    direction: "in",
+  },
+
+  partnerDeposit: {
+    name: "إيداع شريك في الصندوق",
+    direction: "in",
+  },
+
+  incomeRemittance: {
+    name: "تسليم إيرادات من شريك",
+    direction: "in",
+  },
+
+  contribution: {
+    name: "مساهمة إضافية من شريك",
+    direction: "in",
+  },
+
+  repayAdvance: {
+    name: "تسديد سلفة من شريك",
+    direction: "in",
+  },
+
+  reimbursement: {
+    name: "إرجاع مصروف إلى شريك",
+    direction: "out",
+  },
+
+  advance: {
+    name: "سلفة لشريك",
+    direction: "out",
+  },
+
+  profitAdvance: {
+    name: "دفعة أرباح مقدمًا",
+    direction: "out",
+  },
+
+  fundWithdrawal: {
+    name: "سحب أو تسوية من الصندوق",
+    direction: "out",
+  },
+};
 
 function Receipts() {
-  const readArray = (key) => {
-    try {
-      const savedData =
-        localStorage.getItem(key);
-
-      return savedData
-        ? JSON.parse(savedData)
-        : [];
-    } catch {
-      return [];
-    }
-  };
-
   const towers = readArray("towers");
+  const partners = readArray("partners");
   const incomes = readArray("incomes");
   const expenses = readArray("expenses");
 
@@ -26,299 +106,304 @@ function Receipts() {
     "fundTransactions"
   );
 
-  const [towerId, setTowerId] =
+  const [towerFilter, setTowerFilter] =
     useState("all");
 
-  const [operationType, setOperationType] =
+  const [receiptTypeFilter, setReceiptTypeFilter] =
     useState("all");
 
-  const [
-    selectedOperationId,
-    setSelectedOperationId,
-  ] = useState("");
+  const [sourceFilter, setSourceFilter] =
+    useState("all");
 
-  const formatNumber = (
-    value,
-    digits = 2
-  ) => {
-    return Number(
-      value || 0
-    ).toLocaleString(undefined, {
-      maximumFractionDigits: digits,
-    });
+  const [monthFilter, setMonthFilter] =
+    useState(getCurrentMonth());
+
+  const [searchTerm, setSearchTerm] =
+    useState("");
+
+  const [selectedReceipt, setSelectedReceipt] =
+    useState(null);
+
+  const getTowerName = (towerId) => {
+    return (
+      towers.find(
+        (tower) =>
+          String(tower.id) === String(towerId)
+      )?.name || "برج غير معروف"
+    );
   };
 
-  const formatDate = (dateValue) => {
-    if (!dateValue) return "غير محدد";
-
-    try {
-      return new Date(
-        `${dateValue}T00:00:00`
-      ).toLocaleDateString("ar-SY");
-    } catch {
-      return dateValue;
-    }
+  const getPartnerName = (partnerId) => {
+    return (
+      partners.find(
+        (partner) =>
+          String(partner.id) === String(partnerId)
+      )?.name || ""
+    );
   };
 
-  const receiverTypeNames = {
-    towerFund: "دخل إلى صندوق البرج",
-    partner: "استلمه أحد الشركاء",
-    other: "استلمه شخص أو جهة أخرى",
-    unassigned: "غير محدد – عملية قديمة",
-  };
+  const receipts = useMemo(() => {
+    const incomeReceipts = incomes.map(
+      (income) => {
+        const receiverName =
+          income.receiverPartnerName ||
+          getPartnerName(
+            income.receiverPartnerId
+          );
 
-  const paymentTreatmentNames = {
-    reimbursable:
-      "مستحق للشريك ويجب إرجاعه",
+        return {
+          id: `income-${income.id}`,
 
-    contribution:
-      "مساهمة إضافية غير مستردة",
+          originalId: income.id,
 
-    deductProfit:
-      "يُخصم من أرباح الشريك",
+          receiptNumber:
+            income.receiptNumber ||
+            income.referenceNumber ||
+            `INC-${income.id}`,
 
-    towerFund:
-      "مدفوع من صندوق البرج",
-  };
+          source: "income",
+          sourceName: "إيراد",
 
-  const getIncomeReceiverName = (
-    income
-  ) => {
-    if (income.receiverName) {
-      return income.receiverName;
-    }
+          receiptType: "receipt",
+          receiptTypeName: "سند قبض",
 
-    if (
-      income.receiverType ===
-      "towerFund"
-    ) {
-      return "صندوق البرج";
-    }
+          icon: "📥",
 
-    if (
-      income.receiverType ===
-      "partner"
-    ) {
-      return (
-        income.partnerName ||
-        "شريك غير محدد"
-      );
-    }
-
-    if (
-      income.receiverType === "other"
-    ) {
-      return (
-        income.receiverOtherName ||
-        "جهة غير محددة"
-      );
-    }
-
-    return "غير محدد – عملية قديمة";
-  };
-
-  const operations = useMemo(() => {
-    const incomeOperations =
-      incomes.map((income) => ({
-        uniqueId: `income-${income.id}`,
-
-        originalId: income.id,
-
-        kind: "income",
-
-        receiptTitle:
-          "إيصال قبض إيراد",
-
-        operationName: "إيراد",
-
-        direction: "وارد",
-
-        towerId: String(
-          income.towerId || ""
-        ),
-
-        towerName:
-          income.towerName ||
-          "برج غير معروف",
-
-        amount: Number(
-          income.amount || 0
-        ),
-
-        currency:
-          income.currency || "USD",
-
-        date: income.date,
-
-        personLabel:
-          "مستلم مبلغ الإيراد",
-
-        personName:
-          getIncomeReceiverName(income),
-
-        receiverTypeName:
-          receiverTypeNames[
-            income.receiverType
-          ] ||
-          "غير محدد – عملية قديمة",
-
-        details:
-          income.notes ||
-          "إيراد مسجل للبرج",
-
-        exchangeRateValue:
-          income.exchangeRateValue,
-
-        exchangeRateDate:
-          income.exchangeRateDate,
-
-        exchangeRateType:
-          income.exchangeRateType,
-      }));
-
-    const expenseOperations =
-      expenses.map((expense) => ({
-        uniqueId: `expense-${expense.id}`,
-
-        originalId: expense.id,
-
-        kind: "expense",
-
-        receiptTitle:
-          "سند صرف مصروف",
-
-        operationName:
-          expense.category ||
-          "مصروف",
-
-        direction: "صادر",
-
-        towerId: String(
-          expense.towerId || ""
-        ),
-
-        towerName:
-          expense.towerName ||
-          "برج غير معروف",
-
-        amount: Number(
-          expense.amount || 0
-        ),
-
-        currency:
-          expense.currency || "USD",
-
-        date: expense.date,
-
-        personLabel: "دافع المصروف",
-
-        personName:
-          expense.paidByName ||
-          (
-            expense.payerType ===
-            "towerFund"
-              ? "صندوق البرج"
-              : "غير محدد"
-          ),
-
-        paymentTreatment:
-          paymentTreatmentNames[
-            expense.paymentTreatment
-          ] ||
-          (
-            expense.payerType ===
-            "towerFund"
-              ? "مدفوع من صندوق البرج"
-              : "غير محددة"
-          ),
-
-        details:
-          expense.notes || "",
-
-        exchangeRateValue:
-          expense.exchangeRateValue,
-
-        exchangeRateDate:
-          expense.exchangeRateDate,
-
-        exchangeRateType:
-          expense.exchangeRateType,
-      }));
-
-    const fundOperations =
-      fundTransactions.map(
-        (transaction) => ({
-          uniqueId:
-            `fund-${transaction.id}`,
-
-          originalId:
-            transaction.id,
-
-          kind: "fund",
-
-          receiptTitle:
-            transaction.direction ===
-            "in"
-              ? "سند قبض صندوق"
-              : "سند صرف صندوق",
-
-          operationName:
-            transaction.typeName ||
-            "حركة صندوق",
-
-          direction:
-            transaction.direction ===
-            "in"
-              ? "وارد"
-              : "صادر",
-
-          towerId: String(
-            transaction.towerId || ""
-          ),
+          towerId: income.towerId,
 
           towerName:
-            transaction.towerName ||
-            "برج غير معروف",
+            income.towerName ||
+            getTowerName(income.towerId),
+
+          date: getRecordDate(income),
+
+          title:
+            income.sourceName ||
+            income.incomeType ||
+            income.category ||
+            "إيراد",
+
+          description:
+            income.description ||
+            income.notes ||
+            "",
 
           amount: Number(
-            transaction.amount || 0
+            income.amount || 0
           ),
 
           currency:
-            transaction.currency ||
-            "USD",
-
-          date: transaction.date,
-
-          personLabel: "اسم الشريك",
+            income.currency || "USD",
 
           personName:
-            transaction.partnerName ||
+            income.customerName ||
+            income.payerName ||
+            receiverName ||
             "غير محدد",
 
-          details:
-            transaction.notes || "",
+          personRole:
+            income.receiverType === "partner"
+              ? "الشريك المستلم"
+              : "الدافع أو مصدر الإيراد",
 
-          exchangeRateValue:
-            transaction.exchangeRateValue,
+          paymentMethod:
+            income.paymentMethod ||
+            "غير محددة",
 
-          exchangeRateDate:
-            transaction.exchangeRateDate,
+          referenceNumber:
+            income.referenceNumber ||
+            income.receiptNumber ||
+            "",
 
-          exchangeRateType:
-            transaction.exchangeRateType,
-        })
+          notes: income.notes || "",
+        };
+      }
+    );
+
+    const expenseReceipts = expenses.map(
+      (expense) => {
+        const payerPartnerName =
+          expense.payerPartnerName ||
+          getPartnerName(
+            expense.payerPartnerId
+          );
+
+        return {
+          id: `expense-${expense.id}`,
+
+          originalId: expense.id,
+
+          receiptNumber:
+            expense.receiptNumber ||
+            expense.invoiceNumber ||
+            expense.referenceNumber ||
+            `EXP-${expense.id}`,
+
+          source: "expense",
+          sourceName: "مصروف",
+
+          receiptType: "payment",
+          receiptTypeName: "سند صرف",
+
+          icon: "📤",
+
+          towerId: expense.towerId,
+
+          towerName:
+            expense.towerName ||
+            getTowerName(expense.towerId),
+
+          date: getRecordDate(expense),
+
+          title:
+            expense.itemName ||
+            expense.mainCategory ||
+            expense.category ||
+            "مصروف",
+
+          description:
+            expense.description ||
+            expense.notes ||
+            "",
+
+          amount: Number(
+            expense.amount || 0
+          ),
+
+          currency:
+            expense.currency || "USD",
+
+          personName:
+            expense.supplierName ||
+            payerPartnerName ||
+            "غير محدد",
+
+          personRole:
+            expense.payerType === "partner"
+              ? "الشريك الدافع"
+              : "المستفيد أو المورد",
+
+          paymentMethod:
+            expense.paymentMethod ||
+            "غير محددة",
+
+          referenceNumber:
+            expense.invoiceNumber ||
+            expense.referenceNumber ||
+            "",
+
+          notes: expense.notes || "",
+        };
+      }
+    );
+
+    const fundReceipts =
+      fundTransactions.map(
+        (transaction) => {
+          const typeDetails =
+            transactionTypes[
+              transaction.type
+            ];
+
+          const direction =
+            transaction.direction ||
+            typeDetails?.direction ||
+            "in";
+
+          const isIncoming =
+            direction !== "out";
+
+          return {
+            id: `fund-${transaction.id}`,
+
+            originalId:
+              transaction.id,
+
+            receiptNumber:
+              transaction.receiptNumber ||
+              transaction.referenceNumber ||
+              `FUND-${transaction.id}`,
+
+            source: "fund",
+            sourceName:
+              "حركة صندوق",
+
+            receiptType: isIncoming
+              ? "receipt"
+              : "payment",
+
+            receiptTypeName: isIncoming
+              ? "سند قبض"
+              : "سند صرف",
+
+            icon: isIncoming
+              ? "📥"
+              : "📤",
+
+            towerId:
+              transaction.towerId,
+
+            towerName:
+              transaction.towerName ||
+              getTowerName(
+                transaction.towerId
+              ),
+
+            date:
+              getRecordDate(
+                transaction
+              ),
+
+            title:
+              transaction.typeName ||
+              typeDetails?.name ||
+              "حركة صندوق",
+
+            description:
+              transaction.notes ||
+              "",
+
+            amount: Number(
+              transaction.amount || 0
+            ),
+
+            currency:
+              transaction.currency ||
+              "USD",
+
+            personName:
+              transaction.partnerName ||
+              getPartnerName(
+                transaction.partnerId
+              ) ||
+              "غير محدد",
+
+            personRole: isIncoming
+              ? "تم الاستلام من"
+              : "تم الدفع إلى",
+
+            paymentMethod:
+              transaction.paymentMethod ||
+              "غير محددة",
+
+            referenceNumber:
+              transaction.referenceNumber ||
+              "",
+
+            notes:
+              transaction.notes || "",
+          };
+        }
       );
 
     return [
-      ...incomeOperations,
-      ...expenseOperations,
-      ...fundOperations,
+      ...incomeReceipts,
+      ...expenseReceipts,
+      ...fundReceipts,
     ].sort((a, b) => {
       if (a.date === b.date) {
-        return (
-          Number(b.originalId) -
-          Number(a.originalId)
+        return String(b.id).localeCompare(
+          String(a.id)
         );
       }
 
@@ -332,621 +417,1240 @@ function Receipts() {
     incomes,
     expenses,
     fundTransactions,
+    towers,
+    partners,
   ]);
 
-  const filteredOperations =
-    useMemo(() => {
-      return operations.filter(
-        (operation) => {
-          const matchesTower =
-            towerId === "all" ||
-            String(
-              operation.towerId
-            ) === String(towerId);
+  const filteredReceipts = useMemo(() => {
+    const search =
+      searchTerm.trim().toLowerCase();
 
-          const matchesType =
-            operationType === "all" ||
-            operation.kind ===
-              operationType;
+    return receipts.filter((receipt) => {
+      const matchesTower =
+        towerFilter === "all" ||
+        String(receipt.towerId) ===
+          String(towerFilter);
 
-          return (
-            matchesTower &&
-            matchesType
-          );
-        }
+      const matchesReceiptType =
+        receiptTypeFilter === "all" ||
+        receipt.receiptType ===
+          receiptTypeFilter;
+
+      const matchesSource =
+        sourceFilter === "all" ||
+        receipt.source === sourceFilter;
+
+      const matchesMonth =
+        !monthFilter ||
+        String(receipt.date || "").startsWith(
+          monthFilter
+        );
+
+      const searchableText = [
+        receipt.receiptNumber,
+        receipt.receiptTypeName,
+        receipt.sourceName,
+        receipt.towerName,
+        receipt.title,
+        receipt.description,
+        receipt.personName,
+        receipt.paymentMethod,
+        receipt.referenceNumber,
+        receipt.amount,
+        receipt.currency,
+        receipt.date,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      const matchesSearch =
+        !search ||
+        searchableText.includes(search);
+
+      return (
+        matchesTower &&
+        matchesReceiptType &&
+        matchesSource &&
+        matchesMonth &&
+        matchesSearch
       );
-    }, [
-      operations,
-      towerId,
-      operationType,
-    ]);
-
-  useEffect(() => {
-    const operationExists =
-      filteredOperations.some(
-        (operation) =>
-          operation.uniqueId ===
-          selectedOperationId
-      );
-
-    if (!operationExists) {
-      setSelectedOperationId("");
-    }
+    });
   }, [
-    filteredOperations,
-    selectedOperationId,
+    receipts,
+    towerFilter,
+    receiptTypeFilter,
+    sourceFilter,
+    monthFilter,
+    searchTerm,
   ]);
 
-  const selectedOperation =
-    filteredOperations.find(
-      (operation) =>
-        operation.uniqueId ===
-        selectedOperationId
-    ) || null;
+  const receiptCount =
+    filteredReceipts.filter(
+      (receipt) =>
+        receipt.receiptType ===
+        "receipt"
+    ).length;
 
-  const getReceiptNumber = (
-    operation
-  ) => {
-    if (!operation) return "";
+  const paymentCount =
+    filteredReceipts.filter(
+      (receipt) =>
+        receipt.receiptType ===
+        "payment"
+    ).length;
 
-    const prefixes = {
-      income: "INC",
-      expense: "EXP",
-      fund: "FUND",
-    };
-
-    return `TM-${
-      prefixes[operation.kind]
-    }-${operation.originalId}`;
-  };
-
-  const getRateTypeName = (
-    rateType
-  ) => {
-    const names = {
-      buy: "شراء",
-      sell: "بيع",
-      mid: "وسطي",
-    };
-
-    return (
-      names[rateType] ||
-      "غير محدد"
-    );
-  };
-
-  const printReceipt = () => {
-    if (!selectedOperation) {
-      window.alert(
-        "اختر عملية مالية أولًا"
+  const totalReceiptUSD =
+    filteredReceipts
+      .filter(
+        (receipt) =>
+          receipt.receiptType ===
+            "receipt" &&
+          receipt.currency === "USD"
+      )
+      .reduce(
+        (total, receipt) =>
+          total +
+          Number(receipt.amount || 0),
+        0
       );
 
-      return;
-    }
+  const totalPaymentUSD =
+    filteredReceipts
+      .filter(
+        (receipt) =>
+          receipt.receiptType ===
+            "payment" &&
+          receipt.currency === "USD"
+      )
+      .reduce(
+        (total, receipt) =>
+          total +
+          Number(receipt.amount || 0),
+        0
+      );
 
-    window.print();
+  const totalReceiptSYP =
+    filteredReceipts
+      .filter(
+        (receipt) =>
+          receipt.receiptType ===
+            "receipt" &&
+          receipt.currency === "SYP"
+      )
+      .reduce(
+        (total, receipt) =>
+          total +
+          Number(receipt.amount || 0),
+        0
+      );
+
+  const totalPaymentSYP =
+    filteredReceipts
+      .filter(
+        (receipt) =>
+          receipt.receiptType ===
+            "payment" &&
+          receipt.currency === "SYP"
+      )
+      .reduce(
+        (total, receipt) =>
+          total +
+          Number(receipt.amount || 0),
+        0
+      );
+
+  const openReceipt = (receipt) => {
+    setSelectedReceipt(receipt);
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   };
 
-  const inputStyle = {
-    width: "100%",
-    padding: 11,
-    marginTop: 6,
-    marginBottom: 15,
-    boxSizing: "border-box",
-    fontSize: 16,
-    borderRadius: 7,
-    border: "1px solid #64748b",
-  };
+  const printReceipt = (receipt) => {
+    setSelectedReceipt(receipt);
 
-  const rowStyle = {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 20,
-    padding: "11px 0",
-    borderBottom:
-      "1px solid #94a3b8",
+    setTimeout(() => {
+      window.print();
+    }, 150);
   };
 
   return (
-    <div dir="rtl">
-      <style>
-        {`
-          @media print {
-            body {
-              background: white !important;
-            }
+    <div
+      className="receipts-page"
+      dir="rtl"
+    >
+      <style>{`
+        .receipts-page {
+          width: 100%;
+          max-width: 1500px;
+          margin: 0 auto;
+        }
 
-            aside,
-            .mobile-topbar,
-            .sidebar-overlay,
-            .no-print {
-              display: none !important;
-            }
+        .receipts-header,
+        .receipts-section,
+        .receipt-preview-section {
+          border: 1px solid var(--border-main);
+          border-radius: var(--radius-large);
+          background: var(--bg-card);
+          box-shadow: var(--shadow-card);
+        }
 
-            main,
-            .tower-main {
-              padding: 0 !important;
-              margin: 0 !important;
-              background: white !important;
-              color: black !important;
-              overflow: visible !important;
-            }
+        .receipts-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 18px;
+          flex-wrap: wrap;
+          padding: 24px;
+          border-color: rgba(14, 165, 233, 0.25);
+          background: linear-gradient(
+            135deg,
+            rgba(17, 67, 95, 0.97),
+            rgba(10, 28, 49, 0.98)
+          );
+        }
 
-            .receipt-print {
-              display: block !important;
-              width: 100% !important;
-              max-width: none !important;
-              margin: 0 !important;
-              padding: 30px !important;
-              background: white !important;
-              color: black !important;
-              box-shadow: none !important;
-              border: 2px solid black !important;
-              border-radius: 0 !important;
-              box-sizing: border-box !important;
-            }
+        .receipts-header h1 {
+          margin: 0;
+          font-size: 29px;
+        }
 
-            .receipt-print * {
-              color: black !important;
-              border-color: #555 !important;
-            }
+        .receipts-header p {
+          margin: 8px 0 0;
+          color: var(--text-secondary);
+        }
 
-            .receipt-signatures {
-              break-inside: avoid;
-            }
+        .receipt-close-button,
+        .receipt-print-button,
+        .receipt-view-button,
+        .receipt-small-print-button,
+        .receipt-filter-button {
+          min-height: 41px;
+          padding: 9px 14px;
+          border-radius: 10px;
+          color: white;
+          font-weight: 800;
+          cursor: pointer;
+        }
+
+        .receipt-print-button,
+        .receipt-small-print-button {
+          border: 1px solid rgba(74, 222, 128, 0.35);
+          background: linear-gradient(
+            135deg,
+            #15803d,
+            #22c55e
+          );
+        }
+
+        .receipt-view-button {
+          border: 1px solid rgba(96, 165, 250, 0.35);
+          background: rgba(59, 130, 246, 0.13);
+          color: #bfdbfe;
+        }
+
+        .receipt-close-button,
+        .receipt-filter-button {
+          border: 1px solid var(--border-main);
+          background: rgba(148, 163, 184, 0.09);
+        }
+
+        .receipts-stats {
+          display: grid;
+          grid-template-columns: repeat(
+            6,
+            minmax(145px, 1fr)
+          );
+          gap: 13px;
+          margin-top: 18px;
+        }
+
+        .receipt-stat {
+          padding: 17px;
+          border: 1px solid var(--border-main);
+          border-radius: var(--radius-medium);
+          background: var(--bg-card);
+        }
+
+        .receipt-stat span {
+          color: var(--text-secondary);
+          font-size: 12px;
+        }
+
+        .receipt-stat strong {
+          display: block;
+          margin-top: 11px;
+          font-size: 20px;
+        }
+
+        .receipt-green {
+          color: #4ade80;
+        }
+
+        .receipt-red {
+          color: #f87171;
+        }
+
+        .receipt-blue {
+          color: #60a5fa;
+        }
+
+        .receipt-yellow {
+          color: #facc15;
+        }
+
+        .receipts-section,
+        .receipt-preview-section {
+          margin-top: 18px;
+          padding: 20px;
+        }
+
+        .receipt-section-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 14px;
+          flex-wrap: wrap;
+          margin-bottom: 18px;
+        }
+
+        .receipt-section-header h2 {
+          margin: 0;
+          font-size: 21px;
+        }
+
+        .receipt-section-header p {
+          margin: 5px 0 0;
+          color: var(--text-muted);
+          font-size: 12px;
+        }
+
+        .receipt-filters {
+          display: flex;
+          gap: 9px;
+          flex-wrap: wrap;
+        }
+
+        .receipt-filter-input {
+          min-height: 42px;
+          padding: 9px 12px;
+          border: 1px solid var(--border-strong);
+          border-radius: 10px;
+          background: rgba(9, 23, 41, 0.92);
+          color: white;
+          font-size: 14px;
+        }
+
+        .receipt-search {
+          min-width: 220px;
+        }
+
+        .receipts-grid {
+          display: grid;
+          grid-template-columns: repeat(
+            auto-fit,
+            minmax(310px, 1fr)
+          );
+          gap: 13px;
+        }
+
+        .receipt-card {
+          padding: 17px;
+          border: 1px solid var(--border-main);
+          border-radius: var(--radius-medium);
+          background: linear-gradient(
+            135deg,
+            rgba(18, 42, 68, 0.93),
+            rgba(9, 24, 42, 0.96)
+          );
+        }
+
+        .receipt-card-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 11px;
+        }
+
+        .receipt-card-title {
+          display: flex;
+          align-items: flex-start;
+          gap: 10px;
+        }
+
+        .receipt-card-icon {
+          width: 43px;
+          height: 43px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          border-radius: 12px;
+          font-size: 20px;
+        }
+
+        .receipt-icon-in {
+          background: rgba(34, 197, 94, 0.13);
+        }
+
+        .receipt-icon-out {
+          background: rgba(239, 68, 68, 0.13);
+        }
+
+        .receipt-card h3 {
+          margin: 0;
+          font-size: 16px;
+        }
+
+        .receipt-card p {
+          margin: 5px 0 0;
+          color: var(--text-muted);
+          font-size: 11px;
+        }
+
+        .receipt-type-badge {
+          flex-shrink: 0;
+          padding: 6px 9px;
+          border-radius: 999px;
+          font-size: 11px;
+          font-weight: 800;
+        }
+
+        .receipt-badge-in {
+          background: rgba(34, 197, 94, 0.12);
+          color: #86efac;
+        }
+
+        .receipt-badge-out {
+          background: rgba(239, 68, 68, 0.12);
+          color: #fca5a5;
+        }
+
+        .receipt-card-information {
+          display: grid;
+          grid-template-columns: repeat(
+            2,
+            minmax(120px, 1fr)
+          );
+          gap: 8px;
+          margin-top: 14px;
+        }
+
+        .receipt-info-item {
+          padding: 10px;
+          border: 1px solid var(--border-main);
+          border-radius: 10px;
+          background: rgba(8, 20, 36, 0.48);
+        }
+
+        .receipt-info-item span {
+          display: block;
+          color: var(--text-muted);
+          font-size: 10px;
+        }
+
+        .receipt-info-item strong {
+          display: block;
+          margin-top: 5px;
+          font-size: 12px;
+          line-height: 1.5;
+        }
+
+        .receipt-card-amount {
+          margin-top: 14px;
+          padding: 13px;
+          border: 1px solid var(--border-main);
+          border-radius: 10px;
+          text-align: center;
+          font-size: 21px;
+          font-weight: 800;
+        }
+
+        .receipt-card-actions {
+          display: flex;
+          gap: 8px;
+          margin-top: 14px;
+        }
+
+        .receipt-card-actions button {
+          flex: 1;
+        }
+
+        .receipts-empty {
+          padding: 34px;
+          border: 1px dashed var(--border-strong);
+          border-radius: var(--radius-medium);
+          text-align: center;
+          color: var(--text-muted);
+        }
+
+        .receipt-preview-section {
+          border-color: rgba(14, 165, 233, 0.25);
+          background: linear-gradient(
+            135deg,
+            rgba(17, 48, 76, 0.97),
+            rgba(10, 26, 46, 0.98)
+          );
+        }
+
+        .receipt-preview-actions {
+          display: flex;
+          gap: 9px;
+          flex-wrap: wrap;
+        }
+
+        .receipt-paper {
+          width: 100%;
+          max-width: 850px;
+          margin: 0 auto;
+          padding: 35px;
+          border: 1px solid #cbd5e1;
+          border-radius: 12px;
+          background: white;
+          color: #0f172a;
+          font-family:
+            Arial,
+            Tahoma,
+            sans-serif;
+        }
+
+        .receipt-paper-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 20px;
+          padding-bottom: 20px;
+          border-bottom: 2px solid #0f172a;
+        }
+
+        .receipt-company h2 {
+          margin: 0;
+          color: #0f172a;
+          font-size: 25px;
+        }
+
+        .receipt-company p {
+          margin: 6px 0 0;
+          color: #475569;
+          font-size: 13px;
+        }
+
+        .receipt-paper-type {
+          padding: 10px 17px;
+          border: 2px solid #0f172a;
+          border-radius: 8px;
+          font-size: 21px;
+          font-weight: 800;
+        }
+
+        .receipt-paper-meta {
+          display: grid;
+          grid-template-columns: repeat(
+            3,
+            minmax(150px, 1fr)
+          );
+          gap: 12px;
+          margin-top: 22px;
+        }
+
+        .receipt-paper-meta div {
+          padding: 11px;
+          border: 1px solid #cbd5e1;
+          border-radius: 7px;
+        }
+
+        .receipt-paper-meta span {
+          display: block;
+          color: #64748b;
+          font-size: 11px;
+        }
+
+        .receipt-paper-meta strong {
+          display: block;
+          margin-top: 5px;
+          font-size: 14px;
+        }
+
+        .receipt-paper-body {
+          margin-top: 23px;
+        }
+
+        .receipt-paper-row {
+          display: grid;
+          grid-template-columns:
+            180px
+            1fr;
+          gap: 12px;
+          padding: 12px 0;
+          border-bottom: 1px solid #e2e8f0;
+        }
+
+        .receipt-paper-row span {
+          color: #475569;
+          font-weight: 700;
+        }
+
+        .receipt-paper-amount {
+          margin-top: 23px;
+          padding: 20px;
+          border: 2px solid #0f172a;
+          border-radius: 8px;
+          text-align: center;
+        }
+
+        .receipt-paper-amount span {
+          display: block;
+          color: #475569;
+          font-size: 13px;
+        }
+
+        .receipt-paper-amount strong {
+          display: block;
+          margin-top: 8px;
+          font-size: 29px;
+        }
+
+        .receipt-signatures {
+          display: grid;
+          grid-template-columns: repeat(
+            3,
+            minmax(150px, 1fr)
+          );
+          gap: 30px;
+          margin-top: 55px;
+          text-align: center;
+        }
+
+        .receipt-signature {
+          padding-top: 10px;
+          border-top: 1px solid #0f172a;
+          font-size: 13px;
+        }
+
+        @media (max-width: 1200px) {
+          .receipts-stats {
+            grid-template-columns: repeat(
+              3,
+              minmax(145px, 1fr)
+            );
+          }
+        }
+
+        @media (max-width: 720px) {
+          .receipts-header {
+            padding: 18px;
           }
 
-          @media (max-width: 650px) {
-            .receipt-signatures {
-              flex-direction: column;
-            }
+          .receipts-header h1 {
+            font-size: 24px;
           }
-        `}
-      </style>
 
-      <div className="no-print">
-        <h1>
-          🧾 الإيصالات والسندات
-        </h1>
+          .receipts-stats {
+            grid-template-columns: repeat(
+              2,
+              minmax(135px, 1fr)
+            );
+          }
 
-        <div
-          style={{
-            background: "#1e293b",
-            padding: 20,
-            borderRadius: 10,
-            maxWidth: 800,
-            marginTop: 20,
-          }}
-        >
-          <h2>
-            🔍 اختيار العملية المالية
-          </h2>
+          .receipts-section,
+          .receipt-preview-section {
+            padding: 15px;
+          }
 
-          <label>البرج</label>
+          .receipt-filters,
+          .receipt-filter-input {
+            width: 100%;
+          }
 
-          <select
-            value={towerId}
-            onChange={(event) => {
-              setTowerId(
-                event.target.value
-              );
+          .receipt-search {
+            min-width: 0;
+          }
 
-              setSelectedOperationId(
-                ""
-              );
-            }}
-            style={inputStyle}
-          >
-            <option value="all">
-              جميع الأبراج
-            </option>
+          .receipt-card-information {
+            grid-template-columns: 1fr;
+          }
 
-            {towers.map((tower) => (
-              <option
-                key={tower.id}
-                value={tower.id}
-              >
-                {tower.name}
-              </option>
-            ))}
-          </select>
+          .receipt-paper {
+            padding: 20px;
+          }
 
-          <label>نوع العملية</label>
+          .receipt-paper-header {
+            flex-direction: column;
+          }
 
-          <select
-            value={operationType}
-            onChange={(event) => {
-              setOperationType(
-                event.target.value
-              );
+          .receipt-paper-meta,
+          .receipt-signatures {
+            grid-template-columns: 1fr;
+          }
 
-              setSelectedOperationId(
-                ""
-              );
-            }}
-            style={inputStyle}
-          >
-            <option value="all">
-              جميع العمليات
-            </option>
+          .receipt-paper-row {
+            grid-template-columns: 1fr;
+          }
+        }
 
-            <option value="income">
-              💰 الإيرادات
-            </option>
+        @media (max-width: 420px) {
+          .receipts-stats {
+            grid-template-columns: 1fr;
+          }
+        }
 
-            <option value="expense">
-              💸 المصروفات
-            </option>
+        @media print {
+          body * {
+            visibility: hidden !important;
+          }
 
-            <option value="fund">
-              💼 حركات الصندوق
-            </option>
-          </select>
+          .receipt-print-area,
+          .receipt-print-area * {
+            visibility: visible !important;
+          }
 
-          <label>
-            العملية المراد إصدار سند لها
-          </label>
+          .receipt-print-area {
+            position: absolute !important;
+            top: 0 !important;
+            right: 0 !important;
+            left: 0 !important;
+            width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+          }
 
-          <select
-            value={selectedOperationId}
-            onChange={(event) =>
-              setSelectedOperationId(
-                event.target.value
-              )
-            }
-            style={inputStyle}
-          >
-            <option value="">
-              اختر العملية
-            </option>
+          .receipt-preview-section {
+            margin: 0 !important;
+            padding: 0 !important;
+            border: none !important;
+            box-shadow: none !important;
+            background: white !important;
+          }
 
-            {filteredOperations.map(
-              (operation) => (
-                <option
-                  key={
-                    operation.uniqueId
-                  }
-                  value={
-                    operation.uniqueId
-                  }
-                >
-                  {operation.date} —{" "}
-                  {operation.towerName} —{" "}
-                  {
-                    operation.operationName
-                  }{" "}
-                  —{" "}
-                  {formatNumber(
-                    operation.amount
-                  )}{" "}
-                  {operation.currency}
-                </option>
-              )
-            )}
-          </select>
+          .receipt-section-header {
+            display: none !important;
+          }
 
-          {filteredOperations.length ===
-            0 && (
-            <p
-              style={{
-                color: "#fca5a5",
-              }}
-            >
-              لا توجد عمليات مطابقة
-              للاختيار.
-            </p>
-          )}
+          .receipt-paper {
+            max-width: none !important;
+            border: none !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+          }
 
-          <button
-            type="button"
-            onClick={printReceipt}
-            disabled={!selectedOperation}
-            style={{
-              padding: "12px 25px",
+          @page {
+            size: A4;
+            margin: 12mm;
+          }
+        }
+      `}</style>
 
-              cursor: selectedOperation
-                ? "pointer"
-                : "not-allowed",
+      <section className="receipts-header">
+        <div>
+          <h1>🧾 الإيصالات والسندات</h1>
 
-              background:
-                selectedOperation
-                  ? "#2563eb"
-                  : "#64748b",
-
-              color: "white",
-              border: "none",
-              borderRadius: 7,
-              fontSize: 16,
-            }}
-          >
-            🖨️ طباعة السند
-          </button>
+          <p>
+            عرض وطباعة سندات القبض والصرف الناتجة عن الحركات المالية
+          </p>
         </div>
-      </div>
+      </section>
 
-      {selectedOperation ? (
-        <div
-          className="receipt-print"
-          style={{
-            background: "#f8fafc",
-            color: "#0f172a",
-            padding: 30,
-            borderRadius: 12,
-            maxWidth: 850,
-            marginTop: 30,
-            boxShadow:
-              "0 10px 30px rgba(0, 0, 0, 0.25)",
-          }}
-        >
-          <div
-            style={{
-              textAlign: "center",
-              borderBottom:
-                "2px solid #334155",
-              paddingBottom: 20,
-              marginBottom: 20,
-            }}
-          >
-            <h1
-              style={{
-                marginBottom: 5,
-              }}
-            >
-              🏢 TowerManager
-            </h1>
+      <section className="receipts-stats">
+        <div className="receipt-stat">
+          <span>سندات القبض</span>
 
-            <h2 style={{ margin: 0 }}>
-              {
-                selectedOperation.receiptTitle
-              }
-            </h2>
-          </div>
+          <strong className="receipt-green">
+            {receiptCount}
+          </strong>
+        </div>
 
-          <div style={rowStyle}>
-            <strong>رقم السند</strong>
+        <div className="receipt-stat">
+          <span>سندات الصرف</span>
 
-            <span>
-              {getReceiptNumber(
-                selectedOperation
-              )}
-            </span>
-          </div>
+          <strong className="receipt-red">
+            {paymentCount}
+          </strong>
+        </div>
 
-          <div style={rowStyle}>
-            <strong>
-              تاريخ العملية
-            </strong>
+        <div className="receipt-stat">
+          <span>مقبوضات USD</span>
 
-            <span>
-              {formatDate(
-                selectedOperation.date
-              )}
-            </span>
-          </div>
+          <strong className="receipt-green">
+            {formatNumber(totalReceiptUSD)} USD
+          </strong>
+        </div>
 
-          <div style={rowStyle}>
-            <strong>البرج</strong>
+        <div className="receipt-stat">
+          <span>مدفوعات USD</span>
 
-            <span>
-              {
-                selectedOperation.towerName
-              }
-            </span>
-          </div>
+          <strong className="receipt-red">
+            {formatNumber(totalPaymentUSD)} USD
+          </strong>
+        </div>
 
-          <div style={rowStyle}>
-            <strong>نوع العملية</strong>
+        <div className="receipt-stat">
+          <span>مقبوضات SYP</span>
 
-            <span>
-              {
-                selectedOperation.operationName
-              }
-            </span>
-          </div>
+          <strong className="receipt-blue">
+            {formatNumber(totalReceiptSYP)} SYP
+          </strong>
+        </div>
 
-          <div style={rowStyle}>
-            <strong>اتجاه الحركة</strong>
+        <div className="receipt-stat">
+          <span>مدفوعات SYP</span>
 
-            <span>
-              {
-                selectedOperation.direction
-              }
-            </span>
-          </div>
+          <strong className="receipt-yellow">
+            {formatNumber(totalPaymentSYP)} SYP
+          </strong>
+        </div>
+      </section>
 
-          <div style={rowStyle}>
-            <strong>
-              {
-                selectedOperation.personLabel
-              }
-            </strong>
+      {selectedReceipt && (
+        <section className="receipt-preview-section receipt-print-area">
+          <div className="receipt-section-header">
+            <div>
+              <h2>🖨️ معاينة السند</h2>
 
-            <span>
-              {
-                selectedOperation.personName
-              }
-            </span>
-          </div>
-
-          {selectedOperation.receiverTypeName && (
-            <div style={rowStyle}>
-              <strong>
-                طريقة استلام الإيراد
-              </strong>
-
-              <span>
-                {
-                  selectedOperation.receiverTypeName
-                }
-              </span>
+              <p>
+                راجع المعلومات ثم اضغط طباعة
+              </p>
             </div>
-          )}
 
-          <div
-            style={{
-              ...rowStyle,
-              background: "#e2e8f0",
-              padding: 18,
-              marginTop: 15,
-              borderRadius: 8,
-              fontSize: 21,
-            }}
-          >
-            <strong>المبلغ</strong>
+            <div className="receipt-preview-actions">
+              <button
+                type="button"
+                className="receipt-print-button"
+                onClick={() =>
+                  window.print()
+                }
+              >
+                🖨️ طباعة السند
+              </button>
 
-            <strong>
-              {formatNumber(
-                selectedOperation.amount
-              )}{" "}
-              {
-                selectedOperation.currency
-              }
-            </strong>
+              <button
+                type="button"
+                className="receipt-close-button"
+                onClick={() =>
+                  setSelectedReceipt(null)
+                }
+              >
+                ✕ إغلاق المعاينة
+              </button>
+            </div>
           </div>
 
-          {selectedOperation.paymentTreatment && (
-            <div style={rowStyle}>
-              <strong>
-                طريقة احتساب المصروف
-              </strong>
+          <div className="receipt-paper">
+            <div className="receipt-paper-header">
+              <div className="receipt-company">
+                <h2>TowerManager</h2>
 
-              <span>
-                {
-                  selectedOperation.paymentTreatment
-                }
-              </span>
-            </div>
-          )}
+                <p>
+                  إدارة الأبراج والحسابات المالية
+                </p>
 
-          {Number(
-            selectedOperation.exchangeRateValue
-          ) > 0 && (
-            <>
-              <div style={rowStyle}>
-                <strong>
-                  نوع سعر الصرف
-                </strong>
-
-                <span>
-                  {getRateTypeName(
-                    selectedOperation.exchangeRateType
-                  )}
-                </span>
+                <p>
+                  البرج: {selectedReceipt.towerName}
+                </p>
               </div>
 
-              <div style={rowStyle}>
-                <strong>
-                  سعر الصرف المحفوظ
-                </strong>
+              <div className="receipt-paper-type">
+                {selectedReceipt.receiptTypeName}
+              </div>
+            </div>
 
-                <span>
-                  {formatNumber(
-                    selectedOperation.exchangeRateValue,
-                    6
-                  )}{" "}
-                  SYP لكل 1 USD
-                </span>
+            <div className="receipt-paper-meta">
+              <div>
+                <span>رقم السند</span>
+
+                <strong>
+                  {selectedReceipt.receiptNumber}
+                </strong>
               </div>
 
-              <div style={rowStyle}>
-                <strong>
-                  تاريخ سعر الصرف
-                </strong>
+              <div>
+                <span>تاريخ السند</span>
 
-                <span>
+                <strong>
                   {formatDate(
-                    selectedOperation.exchangeRateDate
+                    selectedReceipt.date
                   )}
-                </span>
+                </strong>
               </div>
-            </>
-          )}
 
-          <div
-            style={{
-              marginTop: 25,
-              padding: 15,
-              minHeight: 70,
-              border:
-                "1px solid #64748b",
-              borderRadius: 8,
-            }}
-          >
-            <strong>
-              البيان والتفاصيل:
-            </strong>
+              <div>
+                <span>نوع الحركة</span>
+
+                <strong>
+                  {selectedReceipt.sourceName}
+                </strong>
+              </div>
+            </div>
+
+            <div className="receipt-paper-body">
+              <div className="receipt-paper-row">
+                <span>
+                  {selectedReceipt.personRole}
+                </span>
+
+                <strong>
+                  {selectedReceipt.personName}
+                </strong>
+              </div>
+
+              <div className="receipt-paper-row">
+                <span>وذلك مقابل</span>
+
+                <strong>
+                  {selectedReceipt.title}
+                </strong>
+              </div>
+
+              {selectedReceipt.description && (
+                <div className="receipt-paper-row">
+                  <span>البيان والتفاصيل</span>
+
+                  <strong>
+                    {selectedReceipt.description}
+                  </strong>
+                </div>
+              )}
+
+              <div className="receipt-paper-row">
+                <span>طريقة الدفع</span>
+
+                <strong>
+                  {selectedReceipt.paymentMethod}
+                </strong>
+              </div>
+
+              {selectedReceipt.referenceNumber && (
+                <div className="receipt-paper-row">
+                  <span>رقم المرجع أو الفاتورة</span>
+
+                  <strong>
+                    {selectedReceipt.referenceNumber}
+                  </strong>
+                </div>
+              )}
+
+              {selectedReceipt.notes && (
+                <div className="receipt-paper-row">
+                  <span>ملاحظات</span>
+
+                  <strong>
+                    {selectedReceipt.notes}
+                  </strong>
+                </div>
+              )}
+            </div>
+
+            <div className="receipt-paper-amount">
+              <span>المبلغ</span>
+
+              <strong>
+                {formatNumber(
+                  selectedReceipt.amount
+                )}{" "}
+                {selectedReceipt.currency}
+              </strong>
+            </div>
+
+            <div className="receipt-signatures">
+              <div className="receipt-signature">
+                توقيع المستلم
+              </div>
+
+              <div className="receipt-signature">
+                توقيع المسؤول
+              </div>
+
+              <div className="receipt-signature">
+                الختم
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section className="receipts-section">
+        <div className="receipt-section-header">
+          <div>
+            <h2>📋 سجل السندات</h2>
 
             <p>
-              {selectedOperation.details ||
-                "لا توجد تفاصيل إضافية."}
+              يظهر {filteredReceipts.length} من أصل{" "}
+              {receipts.length} سند
             </p>
           </div>
 
-          <div
-            className="receipt-signatures"
-            style={{
-              display: "flex",
-              justifyContent:
-                "space-between",
-              gap: 40,
-              marginTop: 70,
-              textAlign: "center",
-            }}
-          >
-            <div style={{ flex: 1 }}>
-              <p>توقيع المستلم</p>
+          <div className="receipt-filters">
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(event) =>
+                setSearchTerm(
+                  event.target.value
+                )
+              }
+              placeholder="🔍 بحث برقم السند أو الاسم..."
+              className="receipt-filter-input receipt-search"
+            />
 
-              <div
-                style={{
-                  borderBottom:
-                    "1px solid #334155",
-                  height: 45,
-                }}
-              />
-            </div>
+            <select
+              value={towerFilter}
+              onChange={(event) =>
+                setTowerFilter(
+                  event.target.value
+                )
+              }
+              className="receipt-filter-input"
+            >
+              <option value="all">
+                جميع الأبراج
+              </option>
 
-            <div style={{ flex: 1 }}>
-              <p>توقيع المسؤول</p>
+              {towers.map((tower) => (
+                <option
+                  key={tower.id}
+                  value={tower.id}
+                >
+                  {tower.name}
+                </option>
+              ))}
+            </select>
 
-              <div
-                style={{
-                  borderBottom:
-                    "1px solid #334155",
-                  height: 45,
-                }}
-              />
-            </div>
+            <select
+              value={receiptTypeFilter}
+              onChange={(event) =>
+                setReceiptTypeFilter(
+                  event.target.value
+                )
+              }
+              className="receipt-filter-input"
+            >
+              <option value="all">
+                قبض وصرف
+              </option>
+
+              <option value="receipt">
+                سندات القبض
+              </option>
+
+              <option value="payment">
+                سندات الصرف
+              </option>
+            </select>
+
+            <select
+              value={sourceFilter}
+              onChange={(event) =>
+                setSourceFilter(
+                  event.target.value
+                )
+              }
+              className="receipt-filter-input"
+            >
+              <option value="all">
+                جميع المصادر
+              </option>
+
+              <option value="income">
+                الإيرادات
+              </option>
+
+              <option value="expense">
+                المصروفات
+              </option>
+
+              <option value="fund">
+                حركات الصندوق
+              </option>
+            </select>
+
+            <input
+              type="month"
+              value={monthFilter}
+              onChange={(event) =>
+                setMonthFilter(
+                  event.target.value
+                )
+              }
+              className="receipt-filter-input"
+            />
+
+            <button
+              type="button"
+              className="receipt-filter-button"
+              onClick={() =>
+                setMonthFilter("")
+              }
+            >
+              كل الشهور
+            </button>
+
+            {!monthFilter && (
+              <button
+                type="button"
+                className="receipt-filter-button"
+                onClick={() =>
+                  setMonthFilter(
+                    getCurrentMonth()
+                  )
+                }
+              >
+                الشهر الحالي
+              </button>
+            )}
           </div>
+        </div>
 
-          <p
-            style={{
-              textAlign: "center",
-              marginTop: 45,
-              fontSize: 13,
-            }}
-          >
-            تم إنشاء هذا السند بواسطة برنامج
-            TowerManager
-          </p>
-        </div>
-      ) : (
-        <div
-          className="no-print"
-          style={{
-            background: "#1e293b",
-            padding: 25,
-            borderRadius: 10,
-            marginTop: 25,
-            maxWidth: 800,
-          }}
-        >
-          <p>
-            اختر عملية مالية حتى تظهر
-            معاينة الإيصال أو السند.
-          </p>
-        </div>
-      )}
+        {filteredReceipts.length === 0 ? (
+          <div className="receipts-empty">
+            <div
+              style={{
+                fontSize: "43px",
+              }}
+            >
+              🧾
+            </div>
+
+            <h3>لا توجد سندات مطابقة</h3>
+
+            <p>
+              غيّر خيارات البحث والتصفية أو أضف حركة مالية جديدة.
+            </p>
+          </div>
+        ) : (
+          <div className="receipts-grid">
+            {filteredReceipts.map(
+              (receipt) => {
+                const isReceipt =
+                  receipt.receiptType ===
+                  "receipt";
+
+                return (
+                  <article
+                    key={receipt.id}
+                    className="receipt-card"
+                  >
+                    <div className="receipt-card-header">
+                      <div className="receipt-card-title">
+                        <div
+                          className={`receipt-card-icon ${
+                            isReceipt
+                              ? "receipt-icon-in"
+                              : "receipt-icon-out"
+                          }`}
+                        >
+                          {receipt.icon}
+                        </div>
+
+                        <div>
+                          <h3>
+                            {receipt.title}
+                          </h3>
+
+                          <p>
+                            {receipt.receiptNumber}
+                            {" • "}
+                            {formatDate(
+                              receipt.date
+                            )}
+                          </p>
+
+                          <p>
+                            🗼 {receipt.towerName}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`receipt-type-badge ${
+                          isReceipt
+                            ? "receipt-badge-in"
+                            : "receipt-badge-out"
+                        }`}
+                      >
+                        {receipt.receiptTypeName}
+                      </span>
+                    </div>
+
+                    <div className="receipt-card-information">
+                      <div className="receipt-info-item">
+                        <span>
+                          {receipt.personRole}
+                        </span>
+
+                        <strong>
+                          {receipt.personName}
+                        </strong>
+                      </div>
+
+                      <div className="receipt-info-item">
+                        <span>مصدر السند</span>
+
+                        <strong>
+                          {receipt.sourceName}
+                        </strong>
+                      </div>
+
+                      <div className="receipt-info-item">
+                        <span>طريقة الدفع</span>
+
+                        <strong>
+                          {receipt.paymentMethod}
+                        </strong>
+                      </div>
+
+                      <div className="receipt-info-item">
+                        <span>رقم المرجع</span>
+
+                        <strong>
+                          {receipt.referenceNumber ||
+                            "غير محدد"}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div
+                      className={`receipt-card-amount ${
+                        isReceipt
+                          ? "receipt-green"
+                          : "receipt-red"
+                      }`}
+                    >
+                      {isReceipt ? "+" : "-"}
+                      {formatNumber(
+                        receipt.amount
+                      )}{" "}
+                      {receipt.currency}
+                    </div>
+
+                    <div className="receipt-card-actions">
+                      <button
+                        type="button"
+                        className="receipt-view-button"
+                        onClick={() =>
+                          openReceipt(receipt)
+                        }
+                      >
+                        👁️ عرض السند
+                      </button>
+
+                      <button
+                        type="button"
+                        className="receipt-small-print-button"
+                        onClick={() =>
+                          printReceipt(receipt)
+                        }
+                      >
+                        🖨️ طباعة
+                      </button>
+                    </div>
+                  </article>
+                );
+              }
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

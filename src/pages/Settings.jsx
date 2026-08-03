@@ -1,45 +1,148 @@
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
 import PinSettings from "../components/PinSettings";
 
+const DATA_KEYS = [
+  "towers",
+  "incomes",
+  "expenses",
+  "partners",
+  "fundTransactions",
+  "exchangeRates",
+];
+
+const readArray = (key) => {
+  try {
+    const saved = localStorage.getItem(key);
+
+    return saved
+      ? JSON.parse(saved)
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+const getToday = () => {
+  const now = new Date();
+
+  const year = now.getFullYear();
+
+  const month = String(
+    now.getMonth() + 1
+  ).padStart(2, "0");
+
+  const day = String(
+    now.getDate()
+  ).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
+const formatNumber = (
+  value,
+  digits = 2
+) => {
+  return Number(
+    value || 0
+  ).toLocaleString(undefined, {
+    maximumFractionDigits: digits,
+  });
+};
+
+const formatDate = (value) => {
+  if (!value) {
+    return "غير محدد";
+  }
+
+  try {
+    return new Date(
+      `${String(value).slice(
+        0,
+        10
+      )}T00:00:00`
+    ).toLocaleDateString("ar-SY");
+  } catch {
+    return value;
+  }
+};
+
+const getRateValue = (rate) => {
+  return Number(
+    rate.mid ||
+      rate.rate ||
+      rate.value ||
+      rate.usdToSyp ||
+      rate.usdRate ||
+      rate.buy ||
+      rate.sell ||
+      0
+  );
+};
+
 function Settings() {
-  const getToday = () => {
-    const today = new Date();
+  const restoreInputRef =
+    useRef(null);
 
-    const year = today.getFullYear();
+  const [
+    exchangeRates,
+    setExchangeRates,
+  ] = useState(() => {
+    return readArray(
+      "exchangeRates"
+    ).map((rate, index) => ({
+      ...rate,
 
-    const month = String(
-      today.getMonth() + 1
-    ).padStart(2, "0");
+      id:
+        rate.id ||
+        `${rate.date || "rate"}-${index}`,
+    }));
+  });
 
-    const day = String(
-      today.getDate()
-    ).padStart(2, "0");
+  const [
+    formOpen,
+    setFormOpen,
+  ] = useState(false);
 
-    return `${year}-${month}-${day}`;
-  };
+  const [
+    editingId,
+    setEditingId,
+  ] = useState(null);
 
-  const readArray = (key) => {
-    try {
-      const savedData = localStorage.getItem(key);
+  const [
+    rateDate,
+    setRateDate,
+  ] = useState(getToday());
 
-      return savedData
-        ? JSON.parse(savedData)
-        : [];
-    } catch {
-      return [];
-    }
-  };
+  const [
+    buyRate,
+    setBuyRate,
+  ] = useState("");
 
-  const [exchangeRates, setExchangeRates] =
-    useState(() => readArray("exchangeRates"));
+  const [
+    sellRate,
+    setSellRate,
+  ] = useState("");
 
-  const [rateDate, setRateDate] =
-    useState(getToday());
+  const [
+    midRate,
+    setMidRate,
+  ] = useState("");
 
-  const [buyRate, setBuyRate] = useState("");
-  const [sellRate, setSellRate] = useState("");
-  const [notes, setNotes] = useState("");
-  const [message, setMessage] = useState("");
+  const [
+    rateNotes,
+    setRateNotes,
+  ] = useState("");
+
+  const [
+    message,
+    setMessage,
+  ] = useState("");
 
   useEffect(() => {
     localStorage.setItem(
@@ -48,9 +151,136 @@ function Settings() {
     );
   }, [exchangeRates]);
 
+  const calculatedMidRate =
+    useMemo(() => {
+      const buy = Number(
+        buyRate || 0
+      );
+
+      const sell = Number(
+        sellRate || 0
+      );
+
+      const manualMid = Number(
+        midRate || 0
+      );
+
+      if (manualMid > 0) {
+        return manualMid;
+      }
+
+      if (
+        buy > 0 &&
+        sell > 0
+      ) {
+        return (
+          buy + sell
+        ) / 2;
+      }
+
+      return buy || sell || 0;
+    }, [
+      buyRate,
+      sellRate,
+      midRate,
+    ]);
+
+  const sortedRates =
+    useMemo(() => {
+      return [...exchangeRates].sort(
+        (a, b) =>
+          String(
+            b.date || ""
+          ).localeCompare(
+            String(a.date || "")
+          )
+      );
+    }, [exchangeRates]);
+
+  const latestRate =
+    sortedRates.find(
+      (rate) =>
+        getRateValue(rate) > 0
+    );
+
+  const dataSummary =
+    useMemo(() => {
+      const towers =
+        readArray("towers");
+
+      const incomes =
+        readArray("incomes");
+
+      const expenses =
+        readArray("expenses");
+
+      const partners =
+        readArray("partners");
+
+      const fundTransactions =
+        readArray(
+          "fundTransactions"
+        );
+
+      const approximateSize =
+        DATA_KEYS.reduce(
+          (total, key) =>
+            total +
+            String(
+              localStorage.getItem(
+                key
+              ) || ""
+            ).length,
+          0
+        );
+
+      return {
+        towers:
+          towers.length,
+
+        incomes:
+          incomes.length,
+
+        expenses:
+          expenses.length,
+
+        partners:
+          partners.length,
+
+        fundTransactions:
+          fundTransactions.length,
+
+        exchangeRates:
+          exchangeRates.length,
+
+        approximateSize:
+          approximateSize /
+          1024,
+      };
+    }, [exchangeRates]);
+
+  const resetRateForm = () => {
+    setRateDate(getToday());
+    setBuyRate("");
+    setSellRate("");
+    setMidRate("");
+    setRateNotes("");
+    setEditingId(null);
+  };
+
+  const openNewRateForm = () => {
+    resetRateForm();
+    setMessage("");
+    setFormOpen(true);
+  };
+
+  const closeRateForm = () => {
+    resetRateForm();
+    setFormOpen(false);
+  };
+
   const saveRate = () => {
-    const buy = Number(buyRate);
-    const sell = Number(sellRate);
+    setMessage("");
 
     if (!rateDate) {
       setMessage(
@@ -60,75 +290,172 @@ function Settings() {
       return;
     }
 
+    const buy = Number(
+      buyRate || 0
+    );
+
+    const sell = Number(
+      sellRate || 0
+    );
+
+    const mid =
+      calculatedMidRate;
+
     if (
-      !Number.isFinite(buy) ||
-      !Number.isFinite(sell) ||
-      buy <= 0 ||
-      sell <= 0
+      buy <= 0 &&
+      sell <= 0 &&
+      mid <= 0
     ) {
       setMessage(
-        "⚠️ اكتب سعر الشراء والبيع بشكل صحيح"
+        "⚠️ اكتب سعر شراء أو بيع أو سعرًا وسطيًا صحيحًا"
       );
 
       return;
     }
 
-    const newRate = {
-      id: Date.now(),
+    const oldRate =
+      exchangeRates.find(
+        (rate) =>
+          String(rate.id) ===
+          String(editingId)
+      );
 
-      date: rateDate,
+    const savedRate = {
+      ...(oldRate || {}),
+
+      id:
+        editingId ||
+        Date.now(),
+
+      date:
+        rateDate,
 
       buy,
-
       sell,
+      mid,
 
-      mid: (buy + sell) / 2,
+      rate: mid,
+      value: mid,
+      usdToSyp: mid,
+      usdRate: mid,
 
-      source: "إدخال يدوي",
+      notes:
+        rateNotes.trim(),
 
-      notes: notes.trim(),
+      createdAt:
+        oldRate?.createdAt ||
+        new Date().toISOString(),
 
-      createdAt: new Date().toISOString(),
+      updatedAt:
+        new Date().toISOString(),
     };
 
-    setExchangeRates((currentRates) => {
-      const withoutSameDate =
-        currentRates.filter(
-          (rate) => rate.date !== rateDate
+    if (editingId) {
+      setExchangeRates(
+        exchangeRates.map(
+          (rate) =>
+            String(rate.id) ===
+            String(editingId)
+              ? savedRate
+              : rate
+        )
+      );
+
+      setMessage(
+        "✅ تم تعديل سعر الصرف"
+      );
+    } else {
+      const existingRate =
+        exchangeRates.find(
+          (rate) =>
+            String(rate.date) ===
+            String(rateDate)
         );
 
-      return [
-        ...withoutSameDate,
-        newRate,
-      ].sort((a, b) =>
-        b.date.localeCompare(a.date)
-      );
-    });
+      if (existingRate) {
+        const confirmed =
+          window.confirm(
+            "يوجد سعر صرف مسجل في هذا التاريخ. هل تريد استبداله بالسعر الجديد؟"
+          );
 
-    setBuyRate("");
-    setSellRate("");
-    setNotes("");
+        if (!confirmed) {
+          return;
+        }
 
-    setMessage(
-      `✅ تم حفظ سعر الصرف بتاريخ ${rateDate}`
-    );
+        setExchangeRates(
+          exchangeRates.map(
+            (rate) =>
+              String(
+                rate.id
+              ) ===
+              String(
+                existingRate.id
+              )
+                ? {
+                    ...savedRate,
+                    id:
+                      existingRate.id,
+                    createdAt:
+                      existingRate.createdAt ||
+                      savedRate.createdAt,
+                  }
+                : rate
+          )
+        );
+
+        setMessage(
+          "✅ تم تحديث سعر الصرف في التاريخ نفسه"
+        );
+      } else {
+        setExchangeRates([
+          savedRate,
+          ...exchangeRates,
+        ]);
+
+        setMessage(
+          "✅ تم تسجيل سعر الصرف"
+        );
+      }
+    }
+
+    resetRateForm();
+    setFormOpen(false);
   };
 
   const editRate = (rate) => {
-    setRateDate(rate.date);
+    setRateDate(
+      rate.date || getToday()
+    );
 
     setBuyRate(
-      String(rate.buy || "")
+      Number(rate.buy || 0) > 0
+        ? String(rate.buy)
+        : ""
     );
 
     setSellRate(
-      String(rate.sell || "")
+      Number(rate.sell || 0) > 0
+        ? String(rate.sell)
+        : ""
     );
 
-    setNotes(rate.notes || "");
+    setMidRate(
+      getRateValue(rate) > 0
+        ? String(
+            getRateValue(rate)
+          )
+        : ""
+    );
+
+    setRateNotes(
+      rate.notes || ""
+    );
+
+    setEditingId(rate.id);
+    setFormOpen(true);
 
     setMessage(
-      "✏️ عدّل البيانات ثم اضغط حفظ سعر الصرف"
+      "✏️ أنت الآن تعدّل سعر صرف"
     );
 
     window.scrollTo({
@@ -137,16 +464,25 @@ function Settings() {
     });
   };
 
-  const deleteRate = (rateId) => {
-    const confirmed = window.confirm(
-      "هل أنت متأكد من حذف سعر الصرف؟"
-    );
+  const deleteRate = (rate) => {
+    const confirmed =
+      window.confirm(
+        `هل أنت متأكد من حذف سعر الصرف بتاريخ ${formatDate(
+          rate.date
+        )}؟`
+      );
 
-    if (!confirmed) return;
+    if (!confirmed) {
+      return;
+    }
 
     setExchangeRates(
       exchangeRates.filter(
-        (rate) => rate.id !== rateId
+        (savedRate) =>
+          String(
+            savedRate.id
+          ) !==
+          String(rate.id)
       )
     );
 
@@ -156,234 +492,145 @@ function Settings() {
   };
 
   const exportBackup = () => {
-    const backupData = {
-      programName: "TowerManager",
+    const data = {};
 
-      backupVersion: 1,
+    DATA_KEYS.forEach((key) => {
+      data[key] =
+        readArray(key);
+    });
 
-      exportDate:
+    const backup = {
+      app:
+        "TowerManager",
+
+      backupVersion:
+        1,
+
+      exportedAt:
         new Date().toISOString(),
 
-      towers: readArray("towers"),
-
-      incomes: readArray("incomes"),
-
-      expenses: readArray("expenses"),
-
-      partners: readArray("partners"),
-
-      fundTransactions: readArray(
-        "fundTransactions"
-      ),
-
-      exchangeRates: readArray(
-        "exchangeRates"
-      ),
+      data,
     };
 
-    const fileContent = JSON.stringify(
-      backupData,
-      null,
-      2
-    );
-
     const blob = new Blob(
-      [fileContent],
+      [
+        JSON.stringify(
+          backup,
+          null,
+          2
+        ),
+      ],
       {
-        type: "application/json",
+        type:
+          "application/json;charset=utf-8",
       }
     );
 
-    const fileUrl =
+    const url =
       URL.createObjectURL(blob);
 
     const link =
       document.createElement("a");
 
-    link.href = fileUrl;
+    link.href = url;
 
     link.download =
       `TowerManager-Backup-${getToday()}.json`;
 
-    document.body.appendChild(link);
+    document.body.appendChild(
+      link
+    );
 
     link.click();
+    link.remove();
 
-    document.body.removeChild(link);
-
-    URL.revokeObjectURL(fileUrl);
+    URL.revokeObjectURL(url);
 
     setMessage(
-      "✅ تم تنزيل النسخة الاحتياطية"
+      "✅ تم تنزيل نسخة احتياطية من بيانات البرنامج"
     );
   };
 
-  const restoreBackup = (event) => {
+  const openRestoreFile = () => {
+    restoreInputRef.current?.click();
+  };
+
+  const restoreBackup = (
+    event
+  ) => {
     const file =
       event.target.files?.[0];
 
-    if (!file) return;
+    event.target.value = "";
 
-    if (
-      !file.name
-        .toLowerCase()
-        .endsWith(".json")
-    ) {
-      setMessage(
-        "⚠️ اختر ملف نسخة احتياطية بصيغة JSON"
-      );
-
-      event.target.value = "";
-
+    if (!file) {
       return;
     }
 
-    const reader = new FileReader();
+    const reader =
+      new FileReader();
 
     reader.onload = () => {
       try {
-        const backupData = JSON.parse(
-          reader.result
-        );
-
-        if (
-          !backupData ||
-          typeof backupData !== "object"
-        ) {
-          throw new Error(
-            "Invalid backup"
-          );
-        }
-
-        const hasProgramData =
-          Array.isArray(
-            backupData.towers
-          ) ||
-          Array.isArray(
-            backupData.incomes
-          ) ||
-          Array.isArray(
-            backupData.expenses
-          ) ||
-          Array.isArray(
-            backupData.partners
-          ) ||
-          Array.isArray(
-            backupData.fundTransactions
+        const parsed =
+          JSON.parse(
+            String(
+              reader.result || ""
+            )
           );
 
-        if (!hasProgramData) {
-          throw new Error(
-            "Missing program data"
-          );
-        }
+        const source =
+          parsed?.data &&
+          typeof parsed.data ===
+            "object"
+            ? parsed.data
+            : parsed;
 
-        const confirmed =
-          window.confirm(
-            "سيتم استبدال بيانات البرنامج الحالية ببيانات النسخة الاحتياطية. هل أنت متأكد؟"
-          );
+        let restoredKeys = 0;
 
-        if (!confirmed) {
-          event.target.value = "";
+        DATA_KEYS.forEach((key) => {
+          if (
+            Array.isArray(
+              source?.[key]
+            )
+          ) {
+            localStorage.setItem(
+              key,
+              JSON.stringify(
+                source[key]
+              )
+            );
+
+            restoredKeys += 1;
+          }
+        });
+
+        if (restoredKeys === 0) {
+          setMessage(
+            "⚠️ الملف المحدد لا يحتوي على نسخة احتياطية صالحة"
+          );
 
           return;
         }
 
-        localStorage.setItem(
-          "towers",
-          JSON.stringify(
-            Array.isArray(
-              backupData.towers
-            )
-              ? backupData.towers
-              : []
-          )
-        );
-
-        localStorage.setItem(
-          "incomes",
-          JSON.stringify(
-            Array.isArray(
-              backupData.incomes
-            )
-              ? backupData.incomes
-              : []
-          )
-        );
-
-        localStorage.setItem(
-          "expenses",
-          JSON.stringify(
-            Array.isArray(
-              backupData.expenses
-            )
-              ? backupData.expenses
-              : []
-          )
-        );
-
-        localStorage.setItem(
-          "partners",
-          JSON.stringify(
-            Array.isArray(
-              backupData.partners
-            )
-              ? backupData.partners
-              : []
-          )
-        );
-
-        localStorage.setItem(
-          "fundTransactions",
-          JSON.stringify(
-            Array.isArray(
-              backupData.fundTransactions
-            )
-              ? backupData.fundTransactions
-              : []
-          )
-        );
-
-        const restoredRates =
-          Array.isArray(
-            backupData.exchangeRates
-          )
-            ? backupData.exchangeRates
-            : [];
-
-        localStorage.setItem(
-          "exchangeRates",
-          JSON.stringify(restoredRates)
-        );
-
-        setExchangeRates(
-          restoredRates
-        );
-
         setMessage(
-          "✅ تم استعادة النسخة الاحتياطية بنجاح"
+          "✅ تمت استعادة النسخة الاحتياطية. سيتم تحديث البرنامج الآن."
         );
 
         setTimeout(() => {
           window.location.reload();
         }, 800);
-      } catch (error) {
-        console.error(error);
-
+      } catch {
         setMessage(
-          "⚠️ الملف غير صالح أو ليس نسخة احتياطية لبرنامج TowerManager"
+          "⚠️ تعذر قراءة ملف النسخة الاحتياطية"
         );
-      } finally {
-        event.target.value = "";
       }
     };
 
     reader.onerror = () => {
       setMessage(
-        "⚠️ تعذر قراءة ملف النسخة الاحتياطية"
+        "⚠️ حدث خطأ أثناء قراءة الملف"
       );
-
-      event.target.value = "";
     };
 
     reader.readAsText(file);
@@ -392,43 +639,25 @@ function Settings() {
   const deleteAllData = () => {
     const firstConfirm =
       window.confirm(
-        "هل تريد حذف جميع بيانات البرنامج؟"
+        "هل أنت متأكد من حذف جميع الأبراج والإيرادات والمصروفات والشركاء وحركات الصندوق؟"
       );
 
-    if (!firstConfirm) return;
+    if (!firstConfirm) {
+      return;
+    }
 
     const secondConfirm =
       window.confirm(
-        "تحذير أخير: لن تستطيع استعادة البيانات إلا إذا كان لديك ملف نسخة احتياطية."
+        "تحذير أخير: لا يمكن التراجع عن الحذف. تأكد من تنزيل نسخة احتياطية أولًا."
       );
 
-    if (!secondConfirm) return;
+    if (!secondConfirm) {
+      return;
+    }
 
-    localStorage.removeItem(
-      "towers"
-    );
-
-    localStorage.removeItem(
-      "incomes"
-    );
-
-    localStorage.removeItem(
-      "expenses"
-    );
-
-    localStorage.removeItem(
-      "partners"
-    );
-
-    localStorage.removeItem(
-      "fundTransactions"
-    );
-
-    localStorage.removeItem(
-      "exchangeRates"
-    );
-
-    setExchangeRates([]);
+    DATA_KEYS.forEach((key) => {
+      localStorage.removeItem(key);
+    });
 
     setMessage(
       "✅ تم حذف جميع بيانات البرنامج"
@@ -436,540 +665,858 @@ function Settings() {
 
     setTimeout(() => {
       window.location.reload();
-    }, 800);
+    }, 600);
   };
-
-  const formatNumber = (value) => {
-    return Number(
-      value || 0
-    ).toLocaleString(undefined, {
-      maximumFractionDigits: 6,
-    });
-  };
-
-  const inputStyle = {
-    width: "100%",
-    padding: 10,
-    marginTop: 6,
-    marginBottom: 15,
-    boxSizing: "border-box",
-    fontSize: 16,
-    borderRadius: 6,
-    border: "1px solid #64748b",
-  };
-
-  const latestRate =
-    exchangeRates
-      .slice()
-      .sort((a, b) =>
-        b.date.localeCompare(a.date)
-      )[0];
 
   return (
-    <div dir="rtl">
-      <h1>⚙️ الإعدادات</h1>
+    <div
+      className="settings-page"
+      dir="rtl"
+    >
+      <style>{`
+        .settings-page {
+          width: 100%;
+          max-width: 1500px;
+          margin: 0 auto;
+        }
+
+        .settings-header,
+        .settings-section,
+        .settings-stat {
+          border: 1px solid var(--border-main);
+          background: var(--bg-card);
+          box-shadow: var(--shadow-card);
+        }
+
+        .settings-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 18px;
+          flex-wrap: wrap;
+          padding: 24px;
+          border-color: rgba(148, 163, 184, 0.24);
+          border-radius: var(--radius-large);
+          background: linear-gradient(
+            135deg,
+            rgba(45, 55, 74, 0.98),
+            rgba(11, 27, 48, 0.98)
+          );
+        }
+
+        .settings-header h1 {
+          margin: 0;
+          font-size: 29px;
+        }
+
+        .settings-header p {
+          margin: 8px 0 0;
+          color: var(--text-secondary);
+        }
+
+        .settings-version {
+          padding: 8px 12px;
+          border: 1px solid var(--border-main);
+          border-radius: 999px;
+          background: rgba(148, 163, 184, 0.09);
+          color: var(--text-secondary);
+          font-size: 12px;
+        }
+
+        .settings-message {
+          margin-top: 16px;
+          padding: 14px 16px;
+          border: 1px solid rgba(59, 130, 246, 0.28);
+          border-radius: 11px;
+          background: rgba(59, 130, 246, 0.1);
+          color: #bfdbfe;
+        }
+
+        .settings-stats {
+          display: grid;
+          grid-template-columns: repeat(
+            6,
+            minmax(135px, 1fr)
+          );
+          gap: 13px;
+          margin-top: 18px;
+        }
+
+        .settings-stat {
+          padding: 17px;
+          border-radius: var(--radius-medium);
+        }
+
+        .settings-stat span {
+          color: var(--text-secondary);
+          font-size: 12px;
+        }
+
+        .settings-stat strong {
+          display: block;
+          margin-top: 11px;
+          color: #60a5fa;
+          font-size: 23px;
+        }
+
+        .settings-section {
+          margin-top: 18px;
+          padding: 21px;
+          border-radius: var(--radius-large);
+        }
+
+        .settings-section-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 14px;
+          flex-wrap: wrap;
+          margin-bottom: 18px;
+        }
+
+        .settings-section-header h2 {
+          margin: 0;
+          font-size: 21px;
+        }
+
+        .settings-section-header p {
+          margin: 5px 0 0;
+          color: var(--text-muted);
+          font-size: 12px;
+        }
+
+        .settings-primary-button,
+        .settings-secondary-button,
+        .settings-edit-button,
+        .settings-delete-button,
+        .settings-danger-button {
+          min-height: 42px;
+          padding: 9px 15px;
+          border-radius: 10px;
+          color: white;
+          font-weight: 800;
+          cursor: pointer;
+        }
+
+        .settings-primary-button {
+          border: 1px solid rgba(96, 165, 250, 0.4);
+          background: linear-gradient(
+            135deg,
+            #2563eb,
+            #3b82f6
+          );
+        }
+
+        .settings-secondary-button {
+          border: 1px solid var(--border-main);
+          background: rgba(148, 163, 184, 0.09);
+        }
+
+        .settings-edit-button {
+          border: 1px solid rgba(250, 204, 21, 0.25);
+          background: rgba(250, 204, 21, 0.09);
+          color: #fde68a;
+        }
+
+        .settings-delete-button,
+        .settings-danger-button {
+          border: 1px solid rgba(239, 68, 68, 0.28);
+          background: rgba(239, 68, 68, 0.1);
+          color: #fca5a5;
+        }
+
+        .rate-form {
+          margin-bottom: 18px;
+          padding: 17px;
+          border: 1px solid rgba(59, 130, 246, 0.25);
+          border-radius: var(--radius-medium);
+          background: linear-gradient(
+            135deg,
+            rgba(18, 48, 81, 0.9),
+            rgba(10, 25, 45, 0.95)
+          );
+        }
+
+        .rate-form-grid {
+          display: grid;
+          grid-template-columns: repeat(
+            2,
+            minmax(210px, 1fr)
+          );
+          gap: 14px;
+        }
+
+        .settings-field {
+          display: flex;
+          flex-direction: column;
+        }
+
+        .settings-field-full {
+          grid-column: 1 / -1;
+        }
+
+        .settings-field label {
+          margin-bottom: 7px;
+          color: var(--text-secondary);
+          font-size: 13px;
+          font-weight: 700;
+        }
+
+        .settings-input {
+          width: 100%;
+          min-height: 43px;
+          padding: 9px 11px;
+          border: 1px solid var(--border-strong);
+          border-radius: 10px;
+          background: rgba(9, 23, 41, 0.94);
+          color: white;
+          font-size: 14px;
+        }
+
+        textarea.settings-input {
+          min-height: 85px;
+          resize: vertical;
+        }
+
+        .rate-preview {
+          padding: 13px;
+          border: 1px solid rgba(34, 197, 94, 0.27);
+          border-radius: 10px;
+          background: rgba(34, 197, 94, 0.09);
+          color: #bbf7d0;
+        }
+
+        .settings-actions {
+          display: flex;
+          gap: 9px;
+          flex-wrap: wrap;
+          margin-top: 16px;
+        }
+
+        .latest-rate-card {
+          margin-bottom: 14px;
+          padding: 15px;
+          border: 1px solid rgba(34, 197, 94, 0.25);
+          border-radius: 12px;
+          background: rgba(34, 197, 94, 0.08);
+        }
+
+        .latest-rate-card span {
+          color: var(--text-secondary);
+          font-size: 12px;
+        }
+
+        .latest-rate-card strong {
+          display: block;
+          margin-top: 7px;
+          color: #4ade80;
+          font-size: 22px;
+        }
+
+        .rates-list {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+
+        .rate-card {
+          display: grid;
+          grid-template-columns:
+            minmax(130px, 0.8fr)
+            repeat(
+              3,
+              minmax(130px, 1fr)
+            )
+            minmax(160px, 1fr)
+            auto;
+          align-items: center;
+          gap: 12px;
+          padding: 14px;
+          border: 1px solid var(--border-main);
+          border-radius: var(--radius-medium);
+          background: rgba(9, 24, 42, 0.7);
+        }
+
+        .rate-item span {
+          display: block;
+          color: var(--text-muted);
+          font-size: 10px;
+        }
+
+        .rate-item strong {
+          display: block;
+          margin-top: 5px;
+          font-size: 13px;
+        }
+
+        .rate-card-actions {
+          display: flex;
+          gap: 7px;
+        }
+
+        .settings-empty {
+          padding: 30px;
+          border: 1px dashed var(--border-strong);
+          border-radius: var(--radius-medium);
+          text-align: center;
+          color: var(--text-muted);
+        }
+
+        .backup-grid {
+          display: grid;
+          grid-template-columns: repeat(
+            3,
+            minmax(220px, 1fr)
+          );
+          gap: 13px;
+        }
+
+        .backup-card {
+          padding: 18px;
+          border: 1px solid var(--border-main);
+          border-radius: var(--radius-medium);
+          background: linear-gradient(
+            135deg,
+            rgba(23, 43, 67, 0.93),
+            rgba(9, 24, 42, 0.96)
+          );
+        }
+
+        .backup-card h3 {
+          margin: 0;
+          font-size: 17px;
+        }
+
+        .backup-card p {
+          min-height: 54px;
+          color: var(--text-secondary);
+          font-size: 12px;
+          line-height: 1.7;
+        }
+
+        .backup-card button {
+          width: 100%;
+        }
+
+        .danger-card {
+          border-color: rgba(239, 68, 68, 0.25);
+          background: rgba(127, 29, 29, 0.12);
+        }
+
+        .security-wrapper {
+          padding: 4px;
+        }
+
+        @media (max-width: 1200px) {
+          .settings-stats {
+            grid-template-columns: repeat(
+              3,
+              minmax(140px, 1fr)
+            );
+          }
+
+          .rate-card {
+            grid-template-columns: repeat(
+              3,
+              minmax(140px, 1fr)
+            );
+          }
+
+          .rate-card-actions {
+            grid-column: 1 / -1;
+            justify-content: flex-end;
+          }
+        }
+
+        @media (max-width: 760px) {
+          .settings-header {
+            padding: 18px;
+          }
+
+          .settings-header h1 {
+            font-size: 24px;
+          }
+
+          .settings-stats,
+          .rate-form-grid,
+          .backup-grid {
+            grid-template-columns: repeat(
+              2,
+              minmax(135px, 1fr)
+            );
+          }
+
+          .settings-field-full {
+            grid-column: auto;
+          }
+
+          .rate-card {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+          }
+
+          .rate-card-actions {
+            justify-content: stretch;
+          }
+
+          .rate-card-actions button {
+            flex: 1;
+          }
+        }
+
+        @media (max-width: 430px) {
+          .settings-stats,
+          .rate-form-grid,
+          .backup-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+      `}</style>
+
+      <section className="settings-header">
+        <div>
+          <h1>⚙️ الإعدادات</h1>
+
+          <p>
+            أسعار الصرف والنسخ الاحتياطي والحماية وإدارة بيانات البرنامج
+          </p>
+        </div>
+
+        <div className="settings-version">
+          TowerManager — الإصدار 1.0
+        </div>
+      </section>
 
       {message && (
-        <p
-          style={{
-            background:
-              message.includes("⚠️")
-                ? "#7f1d1d"
-                : message.includes("✏️")
-                ? "#1e3a8a"
-                : "#14532d",
-
-            padding: 15,
-
-            borderRadius: 8,
-
-            maxWidth: 700,
-          }}
-        >
+        <div className="settings-message">
           {message}
-        </p>
-      )}
-
-      {latestRate && (
-        <div
-          style={{
-            background: "#1e293b",
-
-            padding: 20,
-
-            borderRadius: 10,
-
-            maxWidth: 700,
-
-            marginTop: 20,
-          }}
-        >
-          <h2>
-            💱 آخر سعر صرف محفوظ
-          </h2>
-
-          <p>
-            التاريخ:{" "}
-            <strong>
-              {latestRate.date}
-            </strong>
-          </p>
-
-          <p>
-            سعر الشراء:{" "}
-            <strong>
-              {formatNumber(
-                latestRate.buy
-              )}{" "}
-              SYP
-            </strong>
-          </p>
-
-          <p>
-            سعر البيع:{" "}
-            <strong>
-              {formatNumber(
-                latestRate.sell
-              )}{" "}
-              SYP
-            </strong>
-          </p>
-
-          <p>
-            السعر الوسطي:{" "}
-            <strong>
-              {formatNumber(
-                latestRate.mid
-              )}{" "}
-              SYP
-            </strong>
-          </p>
         </div>
       )}
 
-      <div
-        style={{
-          background: "#1e293b",
+      <section className="settings-stats">
+        <div className="settings-stat">
+          <span>الأبراج</span>
+          <strong>{dataSummary.towers}</strong>
+        </div>
 
-          padding: 20,
+        <div className="settings-stat">
+          <span>الإيرادات</span>
+          <strong>{dataSummary.incomes}</strong>
+        </div>
 
-          borderRadius: 10,
+        <div className="settings-stat">
+          <span>المصروفات</span>
+          <strong>{dataSummary.expenses}</strong>
+        </div>
 
-          maxWidth: 700,
+        <div className="settings-stat">
+          <span>الشركاء</span>
+          <strong>{dataSummary.partners}</strong>
+        </div>
 
-          marginTop: 25,
-        }}
-      >
-        <h2>
-          ➕ إضافة سعر صرف بتاريخ
-        </h2>
+        <div className="settings-stat">
+          <span>حركات الصندوق</span>
+          <strong>
+            {dataSummary.fundTransactions}
+          </strong>
+        </div>
 
-        <label>
-          تاريخ سعر الصرف
-        </label>
+        <div className="settings-stat">
+          <span>حجم البيانات التقريبي</span>
 
-        <input
-          type="date"
-          value={rateDate}
-          onChange={(event) => {
-            setRateDate(
-              event.target.value
-            );
+          <strong>
+            {formatNumber(
+              dataSummary.approximateSize,
+              1
+            )}{" "}
+            KB
+          </strong>
+        </div>
+      </section>
 
-            setMessage("");
-          }}
-          style={inputStyle}
-        />
+      <section className="settings-section">
+        <div className="settings-section-header">
+          <div>
+            <h2>💱 أسعار الصرف</h2>
 
-        <label>
-          سعر شراء الدولار
-        </label>
-
-        <input
-          type="number"
-          min="0"
-          step="any"
-          value={buyRate}
-          onChange={(event) => {
-            setBuyRate(
-              event.target.value
-            );
-
-            setMessage("");
-          }}
-          placeholder="مثال: 13000"
-          style={inputStyle}
-        />
-
-        <label>
-          سعر بيع الدولار
-        </label>
-
-        <input
-          type="number"
-          min="0"
-          step="any"
-          value={sellRate}
-          onChange={(event) => {
-            setSellRate(
-              event.target.value
-            );
-
-            setMessage("");
-          }}
-          placeholder="مثال: 13200"
-          style={inputStyle}
-        />
-
-        {Number(buyRate) > 0 &&
-          Number(sellRate) > 0 && (
-            <p
-              style={{
-                color: "#93c5fd",
-              }}
-            >
-              السعر الوسطي:{" "}
-              <strong>
-                {formatNumber(
-                  (Number(buyRate) +
-                    Number(sellRate)) /
-                    2
-                )}{" "}
-                SYP
-              </strong>
+            <p>
+              حفظ سعر الدولار بحسب التاريخ لاستخدامه في التقارير والحركات
             </p>
-          )}
+          </div>
 
-        <label>
-          ملاحظات أو مصدر السعر
-        </label>
+          <button
+            type="button"
+            className="settings-primary-button"
+            onClick={openNewRateForm}
+          >
+            ＋ إضافة سعر صرف
+          </button>
+        </div>
 
-        <textarea
-          value={notes}
-          onChange={(event) =>
-            setNotes(
-              event.target.value
-            )
-          }
-          placeholder="مثال: سعر سوق الحسكة"
-          rows="3"
-          style={inputStyle}
-        />
+        {formOpen && (
+          <div className="rate-form">
+            <div className="settings-section-header">
+              <h2>
+                {editingId
+                  ? "✏️ تعديل سعر الصرف"
+                  : "➕ تسجيل سعر صرف جديد"}
+              </h2>
 
-        <button
-          onClick={saveRate}
-          style={{
-            padding: "12px 25px",
-
-            cursor: "pointer",
-
-            background: "#16a34a",
-
-            color: "white",
-
-            border: "none",
-
-            borderRadius: 7,
-
-            fontSize: 16,
-          }}
-        >
-          💾 حفظ سعر الصرف
-        </button>
-      </div>
-
-      <div
-        style={{
-          background: "#1e293b",
-
-          padding: 20,
-
-          borderRadius: 10,
-
-          marginTop: 25,
-        }}
-      >
-        <h2>
-          📅 سجل أسعار الصرف (
-          {exchangeRates.length})
-        </h2>
-
-        {exchangeRates.length === 0 ? (
-          <p>
-            لا يوجد أسعار صرف محفوظة حتى الآن.
-          </p>
-        ) : (
-          exchangeRates
-            .slice()
-            .sort((a, b) =>
-              b.date.localeCompare(
-                a.date
-              )
-            )
-            .map((rate) => (
-              <div
-                key={rate.id}
-                style={{
-                  background:
-                    "#334155",
-
-                  padding: 15,
-
-                  borderRadius: 8,
-
-                  marginBottom: 10,
-
-                  display: "flex",
-
-                  justifyContent:
-                    "space-between",
-
-                  alignItems:
-                    "flex-start",
-
-                  gap: 15,
-                }}
+              <button
+                type="button"
+                className="settings-secondary-button"
+                onClick={closeRateForm}
               >
-                <div>
-                  <h3>
-                    📅 {rate.date}
-                  </h3>
+                ✕ إغلاق
+              </button>
+            </div>
 
-                  <p>
-                    شراء:{" "}
+            <div className="rate-form-grid">
+              <div className="settings-field">
+                <label>تاريخ السعر *</label>
+
+                <input
+                  type="date"
+                  value={rateDate}
+                  onChange={(event) =>
+                    setRateDate(
+                      event.target.value
+                    )
+                  }
+                  className="settings-input"
+                />
+              </div>
+
+              <div className="settings-field">
+                <label>
+                  سعر الشراء SYP
+                </label>
+
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={buyRate}
+                  onChange={(event) =>
+                    setBuyRate(
+                      event.target.value
+                    )
+                  }
+                  placeholder="مثال: 12500"
+                  className="settings-input"
+                />
+              </div>
+
+              <div className="settings-field">
+                <label>
+                  سعر البيع SYP
+                </label>
+
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={sellRate}
+                  onChange={(event) =>
+                    setSellRate(
+                      event.target.value
+                    )
+                  }
+                  placeholder="مثال: 12600"
+                  className="settings-input"
+                />
+              </div>
+
+              <div className="settings-field">
+                <label>
+                  السعر الوسطي اليدوي
+                </label>
+
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={midRate}
+                  onChange={(event) =>
+                    setMidRate(
+                      event.target.value
+                    )
+                  }
+                  placeholder="اتركه فارغًا ليُحسب تلقائيًا"
+                  className="settings-input"
+                />
+              </div>
+
+              <div className="settings-field settings-field-full">
+                <div className="rate-preview">
+                  السعر الوسطي الذي سيُحفظ:{" "}
+
+                  <strong>
                     {formatNumber(
-                      rate.buy
+                      calculatedMidRate,
+                      6
                     )}{" "}
-                    SYP
-                  </p>
-
-                  <p>
-                    بيع:{" "}
-                    {formatNumber(
-                      rate.sell
-                    )}{" "}
-                    SYP
-                  </p>
-
-                  <p>
-                    وسطي:{" "}
-                    {formatNumber(
-                      rate.mid
-                    )}{" "}
-                    SYP
-                  </p>
-
-                  {rate.notes && (
-                    <p>
-                      الملاحظات:{" "}
-                      {rate.notes}
-                    </p>
-                  )}
-                </div>
-
-                <div
-                  style={{
-                    display: "flex",
-
-                    gap: 8,
-
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <button
-                    onClick={() =>
-                      editRate(rate)
-                    }
-                    style={{
-                      padding:
-                        "7px 14px",
-
-                      cursor:
-                        "pointer",
-
-                      background:
-                        "#2563eb",
-
-                      color: "white",
-
-                      border: "none",
-
-                      borderRadius: 6,
-                    }}
-                  >
-                    ✏️ تعديل
-                  </button>
-
-                  <button
-                    onClick={() =>
-                      deleteRate(
-                        rate.id
-                      )
-                    }
-                    style={{
-                      padding:
-                        "7px 14px",
-
-                      cursor:
-                        "pointer",
-
-                      background:
-                        "#dc2626",
-
-                      color: "white",
-
-                      border: "none",
-
-                      borderRadius: 6,
-                    }}
-                  >
-                    🗑️ حذف
-                  </button>
+                    SYP لكل 1 USD
+                  </strong>
                 </div>
               </div>
-            ))
+
+              <div className="settings-field settings-field-full">
+                <label>ملاحظات</label>
+
+                <textarea
+                  value={rateNotes}
+                  onChange={(event) =>
+                    setRateNotes(
+                      event.target.value
+                    )
+                  }
+                  placeholder="مصدر السعر أو أي ملاحظات"
+                  className="settings-input"
+                />
+              </div>
+            </div>
+
+            <div className="settings-actions">
+              <button
+                type="button"
+                className="settings-primary-button"
+                onClick={saveRate}
+              >
+                💾{" "}
+                {editingId
+                  ? "حفظ التعديلات"
+                  : "تسجيل السعر"}
+              </button>
+
+              <button
+                type="button"
+                className="settings-secondary-button"
+                onClick={closeRateForm}
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
         )}
-      </div>
 
-      <div
-        style={{
-          background: "#1e293b",
+        {latestRate && (
+          <div className="latest-rate-card">
+            <span>
+              أحدث سعر صرف محفوظ —{" "}
+              {formatDate(
+                latestRate.date
+              )}
+            </span>
 
-          padding: 20,
+            <strong>
+              {formatNumber(
+                getRateValue(
+                  latestRate
+                ),
+                6
+              )}{" "}
+              SYP لكل 1 USD
+            </strong>
+          </div>
+        )}
 
-          borderRadius: 10,
+        {sortedRates.length === 0 ? (
+          <div className="settings-empty">
+            لا توجد أسعار صرف محفوظة حتى الآن.
+          </div>
+        ) : (
+          <div className="rates-list">
+            {sortedRates.map(
+              (rate) => (
+                <article
+                  key={rate.id}
+                  className="rate-card"
+                >
+                  <div className="rate-item">
+                    <span>التاريخ</span>
 
-          maxWidth: 700,
+                    <strong>
+                      {formatDate(
+                        rate.date
+                      )}
+                    </strong>
+                  </div>
 
-          marginTop: 25,
-        }}
-      >
-        <h2>
-          🗄️ النسخ الاحتياطي والاستعادة
-        </h2>
+                  <div className="rate-item">
+                    <span>الشراء</span>
 
-        <p>
-          النسخة تشمل الأبراج والإيرادات
-          والمصروفات والشركاء وصندوق البرج
-          وأسعار الصرف.
-        </p>
+                    <strong>
+                      {Number(
+                        rate.buy || 0
+                      ) > 0
+                        ? `${formatNumber(
+                            rate.buy,
+                            6
+                          )} SYP`
+                        : "غير محدد"}
+                    </strong>
+                  </div>
 
-        <div
-          style={{
-            display: "flex",
+                  <div className="rate-item">
+                    <span>البيع</span>
 
-            gap: 12,
+                    <strong>
+                      {Number(
+                        rate.sell || 0
+                      ) > 0
+                        ? `${formatNumber(
+                            rate.sell,
+                            6
+                          )} SYP`
+                        : "غير محدد"}
+                    </strong>
+                  </div>
 
-            flexWrap: "wrap",
+                  <div className="rate-item">
+                    <span>السعر الوسطي</span>
 
-            marginTop: 18,
-          }}
-        >
-          <button
-            onClick={exportBackup}
-            style={{
-              padding:
-                "12px 20px",
+                    <strong
+                      style={{
+                        color:
+                          "#4ade80",
+                      }}
+                    >
+                      {formatNumber(
+                        getRateValue(
+                          rate
+                        ),
+                        6
+                      )}{" "}
+                      SYP
+                    </strong>
+                  </div>
 
-              cursor: "pointer",
+                  <div className="rate-item">
+                    <span>ملاحظات</span>
 
-              background:
-                "#2563eb",
+                    <strong>
+                      {rate.notes ||
+                        "لا توجد"}
+                    </strong>
+                  </div>
 
-              color: "white",
+                  <div className="rate-card-actions">
+                    <button
+                      type="button"
+                      className="settings-edit-button"
+                      onClick={() =>
+                        editRate(rate)
+                      }
+                    >
+                      ✏️ تعديل
+                    </button>
 
-              border: "none",
+                    <button
+                      type="button"
+                      className="settings-delete-button"
+                      onClick={() =>
+                        deleteRate(rate)
+                      }
+                    >
+                      🗑️ حذف
+                    </button>
+                  </div>
+                </article>
+              )
+            )}
+          </div>
+        )}
+      </section>
 
-              borderRadius: 7,
+      <section className="settings-section">
+        <div className="settings-section-header">
+          <div>
+            <h2>💾 النسخ الاحتياطي والبيانات</h2>
 
-              fontSize: 16,
-            }}
-          >
-            📥 تنزيل نسخة احتياطية
-          </button>
-
-          <label
-            style={{
-              padding:
-                "12px 20px",
-
-              cursor: "pointer",
-
-              background:
-                "#16a34a",
-
-              color: "white",
-
-              borderRadius: 7,
-
-              fontSize: 16,
-
-              display:
-                "inline-block",
-            }}
-          >
-            📤 استعادة نسخة احتياطية
-
-            <input
-              type="file"
-              accept=".json,application/json"
-              onChange={
-                restoreBackup
-              }
-              style={{
-                display: "none",
-              }}
-            />
-          </label>
+            <p>
+              تنزيل نسخة من البيانات أو استعادتها عند الحاجة
+            </p>
+          </div>
         </div>
-      </div>
 
-      <PinSettings />
-
-      <div
-        style={{
-          background: "#450a0a",
-
-          padding: 20,
-
-          borderRadius: 10,
-
-          maxWidth: 700,
-
-          marginTop: 25,
-        }}
-      >
-        <h2>
-          ⚠️ حذف جميع البيانات
-        </h2>
-
-        <p>
-          استخدم هذا الخيار فقط إذا أردت بدء
-          البرنامج من الصفر. يُفضّل تنزيل نسخة
-          احتياطية أولًا.
-        </p>
-
-        <button
-          onClick={deleteAllData}
+        <input
+          ref={restoreInputRef}
+          type="file"
+          accept=".json,application/json"
+          onChange={restoreBackup}
           style={{
-            padding: "12px 20px",
-
-            cursor: "pointer",
-
-            background: "#dc2626",
-
-            color: "white",
-
-            border: "none",
-
-            borderRadius: 7,
-
-            fontSize: 16,
+            display: "none",
           }}
-        >
-          🗑️ حذف جميع بيانات البرنامج
-        </button>
-      </div>
+        />
+
+        <div className="backup-grid">
+          <article className="backup-card">
+            <h3>📥 تنزيل نسخة احتياطية</h3>
+
+            <p>
+              يحفظ الأبراج والإيرادات والمصروفات والشركاء وحركات الصندوق وأسعار الصرف.
+            </p>
+
+            <button
+              type="button"
+              className="settings-primary-button"
+              onClick={exportBackup}
+            >
+              تنزيل النسخة
+            </button>
+          </article>
+
+          <article className="backup-card">
+            <h3>📤 استعادة نسخة احتياطية</h3>
+
+            <p>
+              اختر ملف JSON تم تنزيله سابقًا من برنامج TowerManager.
+            </p>
+
+            <button
+              type="button"
+              className="settings-secondary-button"
+              onClick={openRestoreFile}
+            >
+              اختيار ملف الاستعادة
+            </button>
+          </article>
+
+          <article className="backup-card danger-card">
+            <h3>🗑️ حذف جميع البيانات</h3>
+
+            <p>
+              يحذف البيانات المالية فقط، ولا يلغي رمز قفل البرنامج.
+            </p>
+
+            <button
+              type="button"
+              className="settings-danger-button"
+              onClick={deleteAllData}
+            >
+              حذف جميع البيانات
+            </button>
+          </article>
+        </div>
+      </section>
+
+      <section className="settings-section">
+        <div className="settings-section-header">
+          <div>
+            <h2>🔐 حماية البرنامج</h2>
+
+            <p>
+              تشغيل رمز الدخول أو تغييره أو إلغاء الحماية
+            </p>
+          </div>
+        </div>
+
+        <div className="security-wrapper">
+          <PinSettings />
+        </div>
+      </section>
     </div>
   );
 }
